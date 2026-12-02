@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Student Fee Tracker</title>
+  <link rel="preconnect" href="https://script.google.com" crossorigin />
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin />
   <style>
     :root {
       --bg: #f1f5f9;
@@ -262,7 +264,7 @@
         <span>Today: <strong id="topTodayTotal">₹0</strong></span>
         <span>UPI: <strong id="topTodayUpi">₹0</strong></span>
         <span>Cash: <strong id="topTodayCash">₹0</strong></span>
-        <button class="btn btn-secondary" style="padding:6px 10px;font-size:12px;" onclick="loadData()">Refresh</button>
+        <button id="refreshBtn" class="btn btn-secondary" style="padding:6px 10px;font-size:12px;" onclick="loadData(true)">Refresh</button>
       </div>
     </div>
   </header>
@@ -699,7 +701,7 @@
             return;
           }
           const req = fnName === 'getInitialData'
-            ? fetch(GAS_API_URL + '?action=data&pin=' + encodeURIComponent(pin))
+            ? fetch(GAS_API_URL + '?action=data&pin=' + encodeURIComponent(pin) + (payload && payload.nocache ? '&nocache=1' : ''))
             : fetch(GAS_API_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -723,25 +725,91 @@
       });
     }
 
+    const DATA_CACHE_KEY = 'ra_fee_data_cache_v1';
+    let activeTab = 'collect';
+
+    function saveLocalCache(data) {
+      try { localStorage.setItem(DATA_CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+
+    function readLocalCache() {
+      try {
+        const raw = localStorage.getItem(DATA_CACHE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+
+    function applyServerUpdate(res) {
+      if (res.data) {
+        appData = res.data;
+      } else {
+        if (res.updatedStudent) {
+          const u = res.updatedStudent;
+          const idx = appData.students.findIndex(s => s.rowIndex === u.rowIndex || (u.rollNo && s.rollNo === u.rollNo));
+          if (idx >= 0) appData.students[idx] = u;
+        }
+        if (res.newStudent) {
+          appData.students.push(res.newStudent);
+          if (res.newStudent.course && !appData.courses.includes(res.newStudent.course)) {
+            appData.courses.push(res.newStudent.course);
+            appData.courses.sort();
+          }
+        }
+        if (res.newPayment) {
+          appData.recentPayments.unshift(res.newPayment);
+          if (appData.recentPayments.length > 150) appData.recentPayments.length = 150;
+          const todayKey = res.todayIso || appData.todayIso;
+          if (res.newPayment.paidDate === todayKey) {
+            appData.todaySummary.total = Number(appData.todaySummary.total || 0) + Number(res.newPayment.amount || 0);
+            appData.todaySummary.upi = Number(appData.todaySummary.upi || 0) + Number(res.newPayment.upiAmount || 0);
+            appData.todaySummary.cash = Number(appData.todaySummary.cash || 0) + Number(res.newPayment.cashAmount || 0);
+            appData.todaySummary.count = Number(appData.todaySummary.count || 0) + 1;
+          }
+        }
+      }
+      saveLocalCache(appData);
+    }
+
     function switchTab(name, btn) {
+      activeTab = name;
       ['collect', 'history', 'students'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       if (btn) btn.classList.add('active');
+      if (name === 'history') renderHistoryTable();
+      else if (name === 'students') { renderCourseKpis(); renderAllStudentsTable(); }
     }
 
-    async function loadData() {
+    async function loadData(forceFresh = false) {
+      const refBtn = document.getElementById('refreshBtn');
+      const istToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      if (!document.getElementById('payDate').value) {
+        document.getElementById('payDate').value = istToday;
+      }
+
+      if (!forceFresh && (!IS_GAS && !IS_LOCAL ? Boolean(getPin()) : true)) {
+        const cached = readLocalCache();
+        if (cached && Array.isArray(cached.students) && cached.students.length > 0) {
+          appData = cached;
+          renderAll();
+        }
+      }
+
+      if (refBtn) refBtn.textContent = 'Syncing...';
       try {
-        const data = await callBackend('getInitialData');
+        const data = await callBackend('getInitialData', forceFresh ? { nocache: true } : undefined);
         appData = data;
+        saveLocalCache(data);
         if (!document.getElementById('payDate').value) {
-          document.getElementById('payDate').value = data.todayIso || new Date().toISOString().slice(0, 10);
+          document.getElementById('payDate').value = data.todayIso || istToday;
         }
         renderAll();
       } catch (err) {
         if (err && err.message === 'PIN_REQUIRED') return;
         showToast(err.message || 'Failed to load data', 'error');
+      } finally {
+        if (refBtn) refBtn.textContent = 'Refresh';
       }
     }
 
@@ -757,9 +825,11 @@
 
       renderCourseChips();
       renderStudentList();
-      renderHistoryTable();
-      renderCourseKpis();
-      renderAllStudentsTable();
+      if (activeTab === 'history') renderHistoryTable();
+      if (activeTab === 'students') {
+        renderCourseKpis();
+        renderAllStudentsTable();
+      }
 
       if (selectedStudent) {
         const refreshed = appData.students.find(s =>
@@ -927,7 +997,7 @@
         document.getElementById('payUpi').value = 0;
         document.getElementById('payCash').value = 0;
         document.getElementById('payRemarks').value = '';
-        appData = res.data;
+        applyServerUpdate(res);
         renderAll();
         openReceiptModal(res.payment);
         showToast('Saved! ' + fmt(res.payment.amount) + ' updated.');
@@ -1580,7 +1650,7 @@
           totalFee: document.getElementById('editStuFee').value,
           whatsapp: document.getElementById('editStuWhatsapp').value.trim()
         });
-        appData = res.data;
+        applyServerUpdate(res);
         closeModal('editStudentModal');
         renderAll();
         showToast('Updated student fee & WhatsApp!');
@@ -1645,7 +1715,7 @@
         document.getElementById('newStuFee').value = '0';
         document.getElementById('newStuWhatsapp').value = '';
         closeModal('addStudentModal');
-        appData = res.data;
+        applyServerUpdate(res);
         renderAll();
         showToast('Added ' + studentName + '!');
       } catch (err) {
