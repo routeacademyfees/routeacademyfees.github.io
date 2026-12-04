@@ -402,6 +402,11 @@
               </div>
             </div>
 
+            <div class="field" style="margin-bottom:12px;">
+              <label>Collected By (Collector Name) *</label>
+              <input type="text" id="payCollector" placeholder="Enter staff / collector name..." />
+            </div>
+
             <div class="summary-box">
               <div>
                 <small>Paying Now (UPI + Cash)</small>
@@ -437,7 +442,7 @@
       <div class="card">
         <div class="card-title">
           <span>Recent Transactions</span>
-          <input type="text" id="histSearch" style="max-width:260px;" placeholder="Filter by name, roll no, date..." oninput="renderHistoryTable()" />
+          <input type="text" id="histSearch" style="max-width:280px;" placeholder="Filter by name, roll, collector, date..." oninput="renderHistoryTable()" />
         </div>
         <div class="table-wrap">
           <table>
@@ -451,6 +456,7 @@
                 <th>UPI (₹)</th>
                 <th>Cash (₹)</th>
                 <th>Total (₹)</th>
+                <th>Collected By</th>
                 <th>Receipt</th>
               </tr>
             </thead>
@@ -781,6 +787,7 @@
     const IS_GAS = (typeof google !== 'undefined' && google.script && google.script.run);
     const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbzIXId-0aOHFS9Ajf7If0xOU5vMkljTiiSl5s3zbWCHXxCOk39l1I4kJW2kD6XK77F7/exec';
     const PIN_KEY = 'ra_fee_tracker_pin';
+    const COLLECTOR_KEY = 'ra_fee_collector_name';
     const DATA_CACHE_KEY = 'ra_fee_v2_data_cache';
 
     let appData = {
@@ -952,6 +959,10 @@
       if (!document.getElementById('payDate').value) {
         document.getElementById('payDate').value = istToday;
         syncFyMonthFromDate();
+      }
+      const colInput = document.getElementById('payCollector');
+      if (colInput && !colInput.value) {
+        try { colInput.value = localStorage.getItem(COLLECTOR_KEY) || ''; } catch (e) {}
       }
 
       if (!forceFresh && (!IS_GAS ? Boolean(getPin()) : true)) {
@@ -1160,6 +1171,7 @@
       const month = document.getElementById('payMonth').value;
       const remarks = document.getElementById('payRemarks').value.trim();
       const phone = document.getElementById('payPhone').value.trim();
+      const collectedBy = document.getElementById('payCollector').value.trim();
 
       if (upi + cash <= 0) {
         showToast('Enter UPI or Cash amount greater than ₹0', 'error');
@@ -1169,6 +1181,12 @@
         showToast('Please select a payment date', 'error');
         return;
       }
+      if (!collectedBy) {
+        showToast('Enter Collector Name (Collected By)', 'error');
+        document.getElementById('payCollector').focus();
+        return;
+      }
+      try { localStorage.setItem(COLLECTOR_KEY, collectedBy); } catch (e) {}
 
       const btn = document.getElementById('savePayBtn');
       btn.disabled = true;
@@ -1184,7 +1202,8 @@
           upiAmount: upi,
           cashAmount: cash,
           remarks: remarks,
-          phone: phone
+          phone: phone,
+          collectedBy: collectedBy
         });
         document.getElementById('payUpi').value = 0;
         document.getElementById('payCash').value = 0;
@@ -1292,6 +1311,7 @@
         lines.push('Total Course Fee: ' + fmt(p.totalFee));
         lines.push('*Remaining Balance: ' + fmt(p.balance) + '*');
       }
+      if (p.collectedBy) lines.push('Collected By: ' + p.collectedBy);
       lines.push('Thank you!');
       return lines.join('\n');
     }
@@ -1540,19 +1560,28 @@
       ctx.font = 'bold 23px sans-serif';
       ctx.fillText(hasFee ? (isCleared ? 'FULLY PAID' : fmt(p.balance)) : '-', bx3 + boxW / 2, curY + 66);
 
-      const footY = 900;
+      const footY = 892;
       ctx.textAlign = 'left';
+      if (p.collectedBy) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText('COLLECTED BY:', 52, footY);
+        ctx.fillStyle = '#051650';
+        ctx.font = 'bold 17px sans-serif';
+        ctx.fillText(String(p.collectedBy).slice(0, 34), 52, footY + 23);
+      }
+      const remY = p.collectedBy ? footY + 56 : footY + 10;
       if (p.remarks) {
         ctx.fillStyle = '#64748b';
         ctx.font = 'bold 13px sans-serif';
-        ctx.fillText('REMARKS:', 52, footY);
+        ctx.fillText('REMARKS:', 52, remY);
         ctx.fillStyle = '#334155';
         ctx.font = '15px sans-serif';
-        ctx.fillText(String(p.remarks).slice(0, 48), 52, footY + 22);
+        ctx.fillText(String(p.remarks).slice(0, 48), 52, remY + 22);
       } else {
         ctx.fillStyle = '#64748b';
         ctx.font = '14px sans-serif';
-        ctx.fillText('Received with thanks towards course fee.', 52, footY + 10);
+        ctx.fillText('Received with thanks towards course fee.', 52, remY);
       }
 
       const sealCanvas = await loadSealCanvas();
@@ -1677,6 +1706,7 @@
         return (r.studentName || '').toLowerCase().includes(q) ||
           (r.rollNo || '').toLowerCase().includes(q) ||
           (r.department || '').toLowerCase().includes(q) ||
+          (r.collectedBy || '').toLowerCase().includes(q) ||
           (r.paidDate || '').includes(q);
       });
       window._visibleHistory = rows.slice(0, 100);
@@ -1690,9 +1720,10 @@
           <td>${r.upiAmount ? fmt(r.upiAmount) : '-'}</td>
           <td>${r.cashAmount ? fmt(r.cashAmount) : '-'}</td>
           <td><strong>${fmt(r.amount)}</strong></td>
+          <td>${escapeHtml(r.collectedBy || '-')}</td>
           <td><button class="quick-btn" onclick="openReceiptByIdx(${idx})">WhatsApp Receipt</button></td>
         </tr>
-      `).join('') || '<tr><td colspan="9" class="empty-state">No payments recorded yet.</td></tr>';
+      `).join('') || '<tr><td colspan="10" class="empty-state">No payments recorded yet.</td></tr>';
     }
 
     function openReceiptByIdx(idx) {
