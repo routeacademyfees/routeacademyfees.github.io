@@ -719,11 +719,17 @@
 
   <!-- ADD STUDENT MODAL -->
   <div id="addStudentModal" class="modal-backdrop hidden">
-    <div class="modal">
+    <div class="modal" style="max-width:580px;">
       <h3 style="margin:0 0 12px;">Add New Student</h3>
-      <div class="field" style="margin-bottom:10px;">
-        <label>Student Name</label>
-        <input type="text" id="newStuName" placeholder="Full Name" />
+      <div class="form-row">
+        <div class="field">
+          <label>Student Name *</label>
+          <input type="text" id="newStuName" placeholder="Full Name" />
+        </div>
+        <div class="field">
+          <label>Phone / WhatsApp</label>
+          <input type="tel" id="newStuPhone" placeholder="e.g. 9876543210" />
+        </div>
       </div>
       <div class="form-row">
         <div class="field">
@@ -749,16 +755,127 @@
           <input type="text" id="newStuCourse" placeholder="e.g. Data Analysis / Cpat" />
         </div>
       </div>
-      <div class="form-row">
-        <div class="field">
-          <label>Total Course Fee (₹)</label>
-          <input type="number" id="newStuFee" min="0" step="500" value="0" />
-        </div>
-        <div class="field">
-          <label>Phone / WhatsApp</label>
-          <input type="tel" id="newStuPhone" placeholder="e.g. 9876543210" />
+
+      <div class="field" style="margin-bottom:10px;">
+        <label>Total Course Fee (₹)</label>
+        <input type="number" id="newStuFee" min="0" step="500" value="100000" oninput="onNewStuFeeInput()" />
+        <div class="quick-pills">
+          <button type="button" class="quick-btn" onclick="setNewStuFee(50000)">₹50,000</button>
+          <button type="button" class="quick-btn" onclick="setNewStuFee(80000)">₹80,000</button>
+          <button type="button" class="quick-btn" onclick="setNewStuFee(100000)">₹1,00,000</button>
+          <button type="button" class="quick-btn" onclick="setNewStuFee(110000)">₹1,10,000</button>
+          <button type="button" class="quick-btn" onclick="setNewStuFee(130000)">₹1,30,000</button>
         </div>
       </div>
+
+      <div class="field" style="margin-bottom:10px;">
+        <label>Payment Plan Option</label>
+        <select id="newStuPlanType" onchange="onNewStuPlanChange()">
+          <option value="installment">Installment Plan (Slot Booking + Up to 8 Months)</option>
+          <option value="onetime">One-Time Payment (With 5% / 10% Discount)</option>
+        </select>
+      </div>
+
+      <!-- INSTALLMENT PLAN SECTION -->
+      <div id="planInstallmentBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px;">
+        <div class="form-row">
+          <div class="field">
+            <label>Slot Booking Paid (₹)</label>
+            <input type="number" id="newStuSlotBooking" min="0" step="500" value="5000" oninput="updateNewStuPlanCalc()" />
+            <div class="quick-pills">
+              <button type="button" class="quick-btn" onclick="setNewStuSlot(0)">₹0</button>
+              <button type="button" class="quick-btn" onclick="setNewStuSlot(5000)">₹5,000</button>
+              <button type="button" class="quick-btn" onclick="setNewStuSlot(10000)">₹10,000</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Slot Booking Payment Mode</label>
+            <select id="newStuSlotMode" onchange="updateNewStuPlanCalc()">
+              <option value="UPI">UPI / Bank Now</option>
+              <option value="Cash">Cash Now</option>
+              <option value="AlreadyPaid">Already Paid Earlier (No New Receipt)</option>
+              <option value="None">Not Paid Yet</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row" style="margin-bottom:4px;">
+          <div class="field">
+            <label>Installment Months (Up to 8)</label>
+            <select id="newStuInstMonths" onchange="updateNewStuPlanCalc()">
+              <option value="1">1 Month</option>
+              <option value="2">2 Months</option>
+              <option value="3">3 Months</option>
+              <option value="4">4 Months</option>
+              <option value="5">5 Months</option>
+              <option value="6">6 Months</option>
+              <option value="7">7 Months</option>
+              <option value="8" selected>8 Months</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>First Installment Month</label>
+            <select id="newStuStartMonth" onchange="updateNewStuPlanCalc()">
+              <option value="Apr">Apr</option><option value="May">May</option><option value="Jun">Jun</option>
+              <option value="Jul">Jul</option><option value="Aug">Aug</option><option value="Sep">Sep</option>
+              <option value="Oct">Oct</option><option value="Nov">Nov</option><option value="Dec">Dec</option>
+              <option value="Jan">Jan</option><option value="Feb">Feb</option><option value="Mar">Mar</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- ONE-TIME PAYMENT SECTION -->
+      <div id="planOneTimeBox" class="hidden" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px;">
+        <div class="form-row" style="margin-bottom:4px;">
+          <div class="field">
+            <label>One-Time Discount (₹)</label>
+            <input type="number" id="newStuDiscount" min="0" step="100" value="0" oninput="updateNewStuPlanCalc()" />
+            <div class="quick-pills">
+              <button type="button" class="quick-btn" onclick="applyOneTimeDiscountPct(0)">0%</button>
+              <button type="button" class="quick-btn" onclick="applyOneTimeDiscountPct(5)">5% Off</button>
+              <button type="button" class="quick-btn" onclick="applyOneTimeDiscountPct(10)">10% Off</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>One-Time Collection Mode</label>
+            <select id="newStuOneTimeMode" onchange="updateNewStuPlanCalc()">
+              <option value="UPI">Pay Full Now (UPI / Bank)</option>
+              <option value="Cash">Pay Full Now (Cash)</option>
+              <option value="Later">Pay Later (Mark Balance Due)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="newStuCollectorRow" class="field" style="margin-bottom:10px;">
+        <label>Collected By (Collector Name) *</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <select id="newStuCollectorSelect" style="flex:1;min-width:180px;" onchange="onNewStuCollectorChange()">
+            <option value="">-- Select Collector --</option>
+            <option value="Aiswarya">Aiswarya</option>
+            <option value="Divya">Divya</option>
+            <option value="Rosemarry">Rosemarry</option>
+            <option value="__OTHER__">Other (Enter Name)</option>
+          </select>
+          <input type="text" id="newStuCollectorOther" class="hidden" style="flex:1;min-width:180px;" placeholder="Enter collector name..." />
+        </div>
+      </div>
+
+      <div class="summary-box" style="margin:10px 0 12px;">
+        <div>
+          <small id="newSumLbl1">Slot Booking / Paid</small>
+          <strong id="newSumVal1" style="color:#34d399;">₹5,000</strong>
+        </div>
+        <div>
+          <small id="newSumLbl2">Remaining Balance</small>
+          <strong id="newSumVal2" style="color:#fbbf24;">₹95,000</strong>
+        </div>
+        <div>
+          <small id="newSumLbl3">Monthly Installment</small>
+          <strong id="newSumVal3">₹11,875 × 8</strong>
+        </div>
+      </div>
+
       <div style="display:flex;gap:8px;">
         <button class="btn btn-primary" style="flex:1;" id="addStuBtn" onclick="submitNewStudent()">Add Student</button>
         <button class="btn btn-secondary" onclick="closeModal('addStudentModal')">Cancel</button>
@@ -2043,8 +2160,125 @@
       }
     }
 
+    let newStuLastDiscPct = 0;
+
     function openAddStudentModal() {
+      const istToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const calM = parseInt(istToday.slice(5, 7), 10) || 12;
+      const curFyIdx = calM >= 4 ? calM - 4 : calM + 8;
+      const nextFyIdx = (curFyIdx + 1) % 12;
+      document.getElementById('newStuStartMonth').value = MONTHS_FY[nextFyIdx] || 'Jan';
+
+      // Restore collector in Add Student modal
+      let savedCol = '';
+      try { savedCol = localStorage.getItem(COLLECTOR_KEY) || ''; } catch (e) {}
+      const selEl = document.getElementById('newStuCollectorSelect');
+      const othEl = document.getElementById('newStuCollectorOther');
+      if (PRESET_COLLECTORS.includes(savedCol)) {
+        selEl.value = savedCol;
+        othEl.classList.add('hidden');
+      } else if (savedCol) {
+        selEl.value = '__OTHER__';
+        othEl.value = savedCol;
+        othEl.classList.remove('hidden');
+      }
+      onNewStuPlanChange();
       document.getElementById('addStudentModal').classList.remove('hidden');
+    }
+
+    function onNewStuCollectorChange() {
+      const sel = document.getElementById('newStuCollectorSelect').value;
+      const oth = document.getElementById('newStuCollectorOther');
+      if (sel === '__OTHER__') { oth.classList.remove('hidden'); oth.focus(); }
+      else { oth.classList.add('hidden'); }
+    }
+
+    function getNewStuCollector() {
+      const sel = document.getElementById('newStuCollectorSelect').value;
+      return sel === '__OTHER__' ? document.getElementById('newStuCollectorOther').value.trim() : sel.trim();
+    }
+
+    function setNewStuFee(val) {
+      document.getElementById('newStuFee').value = val;
+      onNewStuFeeInput();
+    }
+
+    function onNewStuFeeInput() {
+      if (document.getElementById('newStuPlanType').value === 'onetime' && newStuLastDiscPct > 0) {
+        applyOneTimeDiscountPct(newStuLastDiscPct);
+      } else {
+        updateNewStuPlanCalc();
+      }
+    }
+
+    function setNewStuSlot(val) {
+      document.getElementById('newStuSlotBooking').value = val;
+      if (val === 0) document.getElementById('newStuSlotMode').value = 'None';
+      else if (document.getElementById('newStuSlotMode').value === 'None') document.getElementById('newStuSlotMode').value = 'UPI';
+      updateNewStuPlanCalc();
+    }
+
+    function applyOneTimeDiscountPct(pct) {
+      newStuLastDiscPct = pct;
+      const fee = Math.max(0, Number(document.getElementById('newStuFee').value || 0));
+      document.getElementById('newStuDiscount').value = Math.round(fee * pct / 100);
+      updateNewStuPlanCalc();
+    }
+
+    function onNewStuPlanChange() {
+      const plan = document.getElementById('newStuPlanType').value;
+      document.getElementById('planInstallmentBox').classList.toggle('hidden', plan !== 'installment');
+      document.getElementById('planOneTimeBox').classList.toggle('hidden', plan !== 'onetime');
+      updateNewStuPlanCalc();
+    }
+
+    function buildMonthlySchedule(remAmt, monthsCount, startMonth) {
+      const schedule = {};
+      if (remAmt <= 0 || monthsCount <= 0) return schedule;
+      const startIdx = Math.max(0, MONTHS_FY.indexOf(startMonth));
+      const base = Math.floor(remAmt / monthsCount);
+      const rem = remAmt - base * monthsCount;
+      for (let i = 0; i < monthsCount; i++) {
+        const mKey = MONTHS_FY[(startIdx + i) % 12];
+        const amt = base + (i === monthsCount - 1 ? rem : 0);
+        schedule[mKey] = (schedule[mKey] || 0) + amt;
+      }
+      return schedule;
+    }
+
+    function updateNewStuPlanCalc() {
+      const fee = Math.max(0, Number(document.getElementById('newStuFee').value || 0));
+      const plan = document.getElementById('newStuPlanType').value;
+      const colRow = document.getElementById('newStuCollectorRow');
+
+      if (plan === 'installment') {
+        const slotMode = document.getElementById('newStuSlotMode').value;
+        const slotAmt = slotMode === 'None' ? 0 : Math.min(fee, Math.max(0, Number(document.getElementById('newStuSlotBooking').value || 0)));
+        const rem = Math.max(0, fee - slotAmt);
+        const months = Math.max(1, Math.min(8, Number(document.getElementById('newStuInstMonths').value || 8)));
+        const perMo = Math.round(rem / months);
+
+        document.getElementById('newSumLbl1').textContent = 'Slot Booking Paid';
+        document.getElementById('newSumVal1').textContent = fmt(slotAmt);
+        document.getElementById('newSumLbl2').textContent = 'Balance After Slot';
+        document.getElementById('newSumVal2').textContent = fmt(rem);
+        document.getElementById('newSumLbl3').textContent = 'Installment Plan';
+        document.getElementById('newSumVal3').textContent = rem > 0 ? (fmt(perMo) + ' × ' + months) : '₹0';
+        colRow.classList.toggle('hidden', !(slotAmt > 0 && (slotMode === 'UPI' || slotMode === 'Cash')));
+      } else {
+        const disc = Math.min(fee, Math.max(0, Number(document.getElementById('newStuDiscount').value || 0)));
+        const net = Math.max(0, fee - disc);
+        const otMode = document.getElementById('newStuOneTimeMode').value;
+        const payingNow = (otMode === 'UPI' || otMode === 'Cash') ? net : 0;
+
+        document.getElementById('newSumLbl1').textContent = 'Discount Deducted';
+        document.getElementById('newSumVal1').textContent = fmt(disc);
+        document.getElementById('newSumLbl2').textContent = 'Net Payable Fee';
+        document.getElementById('newSumVal2').textContent = fmt(net);
+        document.getElementById('newSumLbl3').textContent = payingNow > 0 ? 'Paying Now' : 'Balance Due';
+        document.getElementById('newSumVal3').textContent = fmt(net);
+        colRow.classList.toggle('hidden', !(payingNow > 0));
+      }
     }
 
     function closeModal(id) {
@@ -2057,27 +2291,108 @@
       const department = document.getElementById('newStuDept').value;
       const batch = document.getElementById('newStuBatch').value.trim();
       const course = document.getElementById('newStuCourse').value.trim();
-      const totalFee = Number(document.getElementById('newStuFee').value || 0);
+      const totalFee = Math.max(0, Number(document.getElementById('newStuFee').value || 0));
       const phone = document.getElementById('newStuPhone').value.trim();
+      const plan = document.getElementById('newStuPlanType').value;
+
       if (!studentName) {
         showToast('Enter student name', 'error');
         return;
       }
+
+      const istToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const calM = parseInt(istToday.slice(5, 7), 10) || 12;
+      const todayFyMonth = MONTHS_FY[calM >= 4 ? calM - 4 : calM + 8] || 'Dec';
+
+      let referral = 0;
+      let initialUpi = 0;
+      let initialCash = 0;
+      let initialAlreadyPaid = 0;
+      let monthlyPlan = {};
+      let remarks = '';
+      let initialPayNote = '';
+      let collectedBy = '';
+
+      if (plan === 'installment') {
+        const slotMode = document.getElementById('newStuSlotMode').value;
+        const slotAmt = slotMode === 'None' ? 0 : Math.min(totalFee, Math.max(0, Number(document.getElementById('newStuSlotBooking').value || 0)));
+        const months = Math.max(1, Math.min(8, Number(document.getElementById('newStuInstMonths').value || 8)));
+        const startMonth = document.getElementById('newStuStartMonth').value;
+        const rem = Math.max(0, totalFee - slotAmt);
+
+        monthlyPlan = buildMonthlySchedule(rem, months, startMonth);
+        if (slotAmt > 0) {
+          monthlyPlan[todayFyMonth] = (monthlyPlan[todayFyMonth] || 0) + slotAmt;
+        }
+
+        if (slotAmt > 0 && (slotMode === 'UPI' || slotMode === 'Cash')) {
+          collectedBy = getNewStuCollector();
+          if (!collectedBy) {
+            showToast('Select or enter Collector Name for Slot Booking', 'error');
+            return;
+          }
+          try { localStorage.setItem(COLLECTOR_KEY, collectedBy); } catch (e) {}
+          if (slotMode === 'UPI') initialUpi = slotAmt;
+          else initialCash = slotAmt;
+          initialPayNote = 'Slot Booking Fee';
+        } else if (slotAmt > 0 && slotMode === 'AlreadyPaid') {
+          initialAlreadyPaid = slotAmt;
+        }
+        remarks = (slotAmt > 0 ? ('Slot Booking ' + fmt(slotAmt) + ' | ') : '') + months + '-month installment plan (Start: ' + startMonth + ')';
+      } else {
+        referral = Math.min(totalFee, Math.max(0, Number(document.getElementById('newStuDiscount').value || 0)));
+        const net = Math.max(0, totalFee - referral);
+        const otMode = document.getElementById('newStuOneTimeMode').value;
+        if (net > 0 && (otMode === 'UPI' || otMode === 'Cash')) {
+          collectedBy = getNewStuCollector();
+          if (!collectedBy) {
+            showToast('Select or enter Collector Name for One-Time payment', 'error');
+            return;
+          }
+          try { localStorage.setItem(COLLECTOR_KEY, collectedBy); } catch (e) {}
+          if (otMode === 'UPI') initialUpi = net;
+          else initialCash = net;
+          initialPayNote = 'One-Time Full Fee' + (referral > 0 ? (' (Disc ' + fmt(referral) + ')') : '');
+        }
+        monthlyPlan[todayFyMonth] = net;
+        remarks = 'One-Time Payment' + (referral > 0 ? (' (Discount ' + fmt(referral) + ')') : '');
+      }
+
       const btn = document.getElementById('addStuBtn');
       btn.disabled = true;
-      btn.textContent = 'Adding...';
+      btn.textContent = 'Adding & Syncing...';
       try {
-        const res = await callBackend('addStudent', { studentName, rollNo, department, batch, course, totalFee, phone });
+        const res = await callBackend('addStudent', {
+          studentName, rollNo, department, batch, course, totalFee, phone,
+          paymentPlan: plan,
+          referral,
+          initialUpi,
+          initialCash,
+          initialAlreadyPaid,
+          initialMonth: todayFyMonth,
+          paidDate: istToday,
+          collectedBy,
+          initialPayNote,
+          monthlyPlan,
+          remarks
+        });
         document.getElementById('newStuName').value = '';
         document.getElementById('newStuRoll').value = '';
         document.getElementById('newStuBatch').value = '';
         document.getElementById('newStuCourse').value = '';
-        document.getElementById('newStuFee').value = '0';
         document.getElementById('newStuPhone').value = '';
+        document.getElementById('newStuDiscount').value = '0';
+        newStuLastDiscPct = 0;
         closeModal('addStudentModal');
         applyServerUpdate(res);
+        if (res.newStudent) selectedStudent = res.newStudent;
         renderAll();
-        showToast('Added ' + studentName + '!');
+        if (res.payment) {
+          openReceiptModal(res.payment);
+          showToast('Added ' + studentName + ' & recorded ' + fmt(res.payment.amount) + '!');
+        } else {
+          showToast('Added ' + studentName + '!');
+        }
       } catch (err) {
         showToast(err.message || 'Failed to add student', 'error');
       } finally {
