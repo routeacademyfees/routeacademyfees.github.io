@@ -404,7 +404,16 @@
 
             <div class="field" style="margin-bottom:12px;">
               <label>Collected By (Collector Name) *</label>
-              <input type="text" id="payCollector" placeholder="Enter staff / collector name..." />
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <select id="payCollectorSelect" style="flex:1;min-width:180px;" onchange="onCollectorChange()">
+                  <option value="">-- Select Collector --</option>
+                  <option value="Aiswarya">Aiswarya</option>
+                  <option value="Divya">Divya</option>
+                  <option value="Rosemarry">Rosemarry</option>
+                  <option value="__OTHER__">Other (Enter Name)</option>
+                </select>
+                <input type="text" id="payCollectorOther" class="hidden" style="flex:1;min-width:180px;" placeholder="Enter collector name..." />
+              </div>
             </div>
 
             <div class="summary-box">
@@ -960,10 +969,7 @@
         document.getElementById('payDate').value = istToday;
         syncFyMonthFromDate();
       }
-      const colInput = document.getElementById('payCollector');
-      if (colInput && !colInput.value) {
-        try { colInput.value = localStorage.getItem(COLLECTOR_KEY) || ''; } catch (e) {}
-      }
+      restoreSavedCollector();
 
       if (!forceFresh && (!IS_GAS ? Boolean(getPin()) : true)) {
         const cached = readLocalCache();
@@ -1163,6 +1169,42 @@
       document.getElementById('calcNewBalance').textContent = fmt(Math.max(0, netFee - newPaid));
     }
 
+    const PRESET_COLLECTORS = ['Aiswarya', 'Divya', 'Rosemarry'];
+
+    function onCollectorChange() {
+      const sel = document.getElementById('payCollectorSelect').value;
+      const other = document.getElementById('payCollectorOther');
+      if (sel === '__OTHER__') {
+        other.classList.remove('hidden');
+        other.focus();
+      } else {
+        other.classList.add('hidden');
+      }
+    }
+
+    function restoreSavedCollector() {
+      let saved = '';
+      try { saved = localStorage.getItem(COLLECTOR_KEY) || ''; } catch (e) {}
+      if (!saved) return;
+      const selEl = document.getElementById('payCollectorSelect');
+      const otherEl = document.getElementById('payCollectorOther');
+      if (!selEl || !otherEl) return;
+      if (PRESET_COLLECTORS.includes(saved)) {
+        selEl.value = saved;
+        otherEl.classList.add('hidden');
+      } else {
+        selEl.value = '__OTHER__';
+        otherEl.value = saved;
+        otherEl.classList.remove('hidden');
+      }
+    }
+
+    function getSelectedCollector() {
+      const sel = document.getElementById('payCollectorSelect').value;
+      if (sel === '__OTHER__') return document.getElementById('payCollectorOther').value.trim();
+      return sel.trim();
+    }
+
     async function submitPayment() {
       if (!selectedStudent) return;
       const upi = Math.max(0, Number(document.getElementById('payUpi').value || 0));
@@ -1171,7 +1213,7 @@
       const month = document.getElementById('payMonth').value;
       const remarks = document.getElementById('payRemarks').value.trim();
       const phone = document.getElementById('payPhone').value.trim();
-      const collectedBy = document.getElementById('payCollector').value.trim();
+      const collectedBy = getSelectedCollector();
 
       if (upi + cash <= 0) {
         showToast('Enter UPI or Cash amount greater than ₹0', 'error');
@@ -1182,8 +1224,10 @@
         return;
       }
       if (!collectedBy) {
-        showToast('Enter Collector Name (Collected By)', 'error');
-        document.getElementById('payCollector').focus();
+        showToast('Select or enter Collector Name (Collected By)', 'error');
+        const sel = document.getElementById('payCollectorSelect');
+        if (sel.value === '__OTHER__') document.getElementById('payCollectorOther').focus();
+        else sel.focus();
         return;
       }
       try { localStorage.setItem(COLLECTOR_KEY, collectedBy); } catch (e) {}
