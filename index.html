@@ -272,6 +272,7 @@
   <main class="container">
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('collect', this)">Collect Fee</button>
+      <button class="tab-btn" id="tabBtnDue" onclick="switchTab('due', this)">Due Follow-ups <span id="tabCountDue"></span></button>
       <button class="tab-btn" onclick="switchTab('history', this)">Today &amp; Recent Payments</button>
       <button class="tab-btn" onclick="switchTab('students', this)">Active Students</button>
       <button class="tab-btn" onclick="switchTab('completed', this)">Course Completed <span id="tabCountCC"></span></button>
@@ -280,6 +281,10 @@
 
     <!-- TAB 1: COLLECT FEE -->
     <section id="tab-collect">
+      <div id="dueTopBanner" class="hidden" style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;">
+        <div id="dueTopBannerText" style="color:#92400e;font-weight:700;"></div>
+        <div id="dueTopBannerActions" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"></div>
+      </div>
       <div class="grid-2">
         <div class="card">
           <div class="card-title">
@@ -297,6 +302,7 @@
           <div class="card-title">
             <span>2. Collect Payment &amp; Manage Student</span>
             <div id="stuActionBtns" class="hidden" style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-secondary" style="padding:5px 10px;font-size:12px;background:#fffbeb;border-color:#fde68a;color:#92400e;" onclick="openRescheduleModal()">Due Date / Reschedule</button>
               <button class="btn btn-secondary" style="padding:5px 10px;font-size:12px;" onclick="openEditStudentModal()">Edit</button>
               <button class="btn btn-teal-soft" style="padding:5px 10px;font-size:12px;" onclick="openCompletedModal()">Mark Completed</button>
               <button class="btn btn-danger-soft" style="padding:5px 10px;font-size:12px;" onclick="openDcModal()">Move to DC</button>
@@ -333,6 +339,7 @@
               <div id="selRemarksWrap" class="hidden" style="margin-top:6px;font-size:12px;color:#b45309;background:#fffbeb;padding:4px 8px;border-radius:6px;">
                 Remarks: <span id="selRemarks"></span>
               </div>
+              <div id="selDueWrap" class="hidden" style="margin-top:6px;font-size:12px;padding:6px 10px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"></div>
 
               <div class="stat-strip">
                 <div class="stat-mini">
@@ -402,17 +409,27 @@
               </div>
             </div>
 
-            <div class="field" style="margin-bottom:12px;">
-              <label>Collected By (Collector Name) *</label>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <select id="payCollectorSelect" style="flex:1;min-width:180px;" onchange="onCollectorChange()">
-                  <option value="">-- Select Collector --</option>
-                  <option value="Aiswarya">Aiswarya</option>
-                  <option value="Divya">Divya</option>
-                  <option value="Rosemarry">Rosemarry</option>
-                  <option value="__OTHER__">Other (Enter Name)</option>
-                </select>
-                <input type="text" id="payCollectorOther" class="hidden" style="flex:1;min-width:180px;" placeholder="Enter collector name..." />
+            <div class="form-row" style="margin-bottom:12px;">
+              <div class="field">
+                <label>Collected By (Collector Name) *</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <select id="payCollectorSelect" style="flex:1;min-width:150px;" onchange="onCollectorChange()">
+                    <option value="">-- Select Collector --</option>
+                    <option value="Aiswarya">Aiswarya</option>
+                    <option value="Divya">Divya</option>
+                    <option value="Rosemarry">Rosemarry</option>
+                    <option value="__OTHER__">Other (Enter Name)</option>
+                  </select>
+                  <input type="text" id="payCollectorOther" class="hidden" style="flex:1;min-width:150px;" placeholder="Enter collector name..." />
+                </div>
+              </div>
+              <div class="field">
+                <label>Next Installment Due Date (Optional)</label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <input type="date" id="payNextDueDate" style="flex:1;" />
+                  <button type="button" class="quick-btn" onclick="setNextDuePreset(1)">+1 Mo</button>
+                  <button type="button" class="quick-btn" onclick="document.getElementById('payNextDueDate').value=''">Clear</button>
+                </div>
               </div>
             </div>
 
@@ -435,6 +452,57 @@
               Save Payment &amp; Open WhatsApp Receipt
             </button>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: DUE FOLLOW-UPS & COLLECTOR QUEUE -->
+    <section id="tab-due" class="hidden">
+      <div class="kpi-grid">
+        <div class="kpi"><small>Due Today</small><div class="val" style="color:#d97706;" id="kpiDueTodayCount">0</div><div class="sub" id="kpiDueTodayBal">₹0 balance</div></div>
+        <div class="kpi"><small>Overdue</small><div class="val" style="color:var(--red);" id="kpiOverdueCount">0</div><div class="sub" id="kpiOverdueBal">₹0 balance</div></div>
+        <div class="kpi"><small>Total Scheduled</small><div class="val" id="kpiAllScheduledCount">0</div><div class="sub" id="kpiAllScheduledBal">₹0 balance</div></div>
+        <div class="kpi"><small id="kpiSelColLabel">Selected Collector</small><div class="val" style="color:var(--primary);" id="kpiSelColCount">0</div><div class="sub" id="kpiSelColBal">₹0 due</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Collector Collection Queue &amp; Rescheduled Dates</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-secondary" style="padding:6px 10px;font-size:12px;" id="browserNotifyBtn" onclick="enableBrowserNotifications()">Enable Browser Alerts</button>
+            <button class="btn btn-secondary" style="padding:6px 10px;font-size:12px;" onclick="openCollectorEmailsModal()">Email Alert Settings</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px;">Filter by Collector (Who Spoke &amp; Collects):</div>
+          <div class="chips" id="dueCollectorChips"></div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;justify-content:space-between;">
+          <div class="chips" style="margin-bottom:0;" id="dueBucketChips"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <label style="font-size:12px;color:var(--muted);font-weight:600;">As of Date:</label>
+            <input type="date" id="dueTargetDate" style="width:auto;padding:6px 8px;font-size:12px;" onchange="renderDueTab()" />
+            <button class="quick-btn" onclick="resetDueTargetDateToday()">Today</button>
+            <input type="text" id="dueSearch" style="width:190px;padding:7px 10px;font-size:12px;" placeholder="Search student / roll..." oninput="renderDueTab()" />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Total Balance</th>
+                <th>Due Date &amp; Shift Info</th>
+                <th>Assigned Collector</th>
+                <th>Call Note</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="dueBody"></tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -814,11 +882,26 @@
           </div>
           <div class="field">
             <label>First Installment Month</label>
-            <select id="newStuStartMonth" onchange="updateNewStuPlanCalc()">
+            <select id="newStuStartMonth" onchange="syncNewStuDefaultDueDate();updateNewStuPlanCalc()">
               <option value="Apr">Apr</option><option value="May">May</option><option value="Jun">Jun</option>
               <option value="Jul">Jul</option><option value="Aug">Aug</option><option value="Sep">Sep</option>
               <option value="Oct">Oct</option><option value="Nov">Nov</option><option value="Dec">Dec</option>
               <option value="Jan">Jan</option><option value="Feb">Feb</option><option value="Mar">Mar</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row" style="margin-top:8px;margin-bottom:2px;">
+          <div class="field">
+            <label>First Installment Due Date</label>
+            <input type="date" id="newStuDueDate" />
+          </div>
+          <div class="field">
+            <label>Assigned Collector (Follow-up)</label>
+            <select id="newStuAssignedCollector">
+              <option value="">-- Optional --</option>
+              <option value="Aiswarya">Aiswarya</option>
+              <option value="Divya">Divya</option>
+              <option value="Rosemarry">Rosemarry</option>
             </select>
           </div>
         </div>
@@ -883,6 +966,100 @@
     </div>
   </div>
 
+  <!-- RESCHEDULE DUE DATE MODAL -->
+  <div id="rescheduleModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:500px;">
+      <h3 style="margin:0 0 6px;">Schedule / Reschedule Installment Date</h3>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:12px;" id="resStuLabel"></div>
+
+      <div class="form-row">
+        <div class="field">
+          <label>Promised / New Due Date *</label>
+          <input type="date" id="resDueDate" oninput="updateReschedulePreview()" />
+          <div class="quick-pills">
+            <button type="button" class="quick-btn" onclick="setResDuePreset('today')">Today</button>
+            <button type="button" class="quick-btn" onclick="setResDuePreset('day5')">5th</button>
+            <button type="button" class="quick-btn" onclick="setResDuePreset('day15')">15th</button>
+            <button type="button" class="quick-btn" onclick="setResDuePreset('plus7')">+7 Days</button>
+            <button type="button" class="quick-btn" onclick="setResDuePreset('plus15')">+15 Days</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Original Due Date</label>
+          <input type="date" id="resOrigDueDate" oninput="updateReschedulePreview()" />
+          <small style="color:var(--muted);font-size:11px;display:block;margin-top:4px;">Auto-tracks original date if shifted (e.g. Jan 5 → Jan 15)</small>
+        </div>
+      </div>
+
+      <div class="field" style="margin-bottom:10px;">
+        <label>Assigned Collector (Who Spoke &amp; Will Collect) *</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <select id="resCollectorSelect" style="flex:1;min-width:180px;" onchange="onResCollectorChange()">
+            <option value="">-- Select Collector --</option>
+            <option value="Aiswarya">Aiswarya</option>
+            <option value="Divya">Divya</option>
+            <option value="Rosemarry">Rosemarry</option>
+            <option value="__OTHER__">Other (Enter Name)</option>
+          </select>
+          <input type="text" id="resCollectorOther" class="hidden" style="flex:1;min-width:180px;" placeholder="Enter collector name..." oninput="updateReschedulePreview()" />
+        </div>
+      </div>
+
+      <div class="field" style="margin-bottom:10px;">
+        <label>Call / Follow-up Note</label>
+        <input type="text" id="resNote" placeholder="e.g. Student confirmed payment on 15 Jan instead of 5 Jan" />
+      </div>
+
+      <div class="summary-box" style="margin:10px 0 12px;">
+        <div>
+          <small>Balance Due</small>
+          <strong id="resSumBal" style="color:#fbbf24;">₹0</strong>
+        </div>
+        <div>
+          <small>Active Due Date</small>
+          <strong id="resSumDate" style="color:#34d399;">-</strong>
+        </div>
+        <div>
+          <small>Notifies Collector</small>
+          <strong id="resSumCol">-</strong>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-primary" style="flex:1;" id="saveResBtn" onclick="submitFollowUp(false)">Save Due Date</button>
+        <button class="btn btn-danger-soft hidden" id="clearResBtn" onclick="submitFollowUp(true)">Clear Due</button>
+        <button class="btn btn-secondary" onclick="closeModal('rescheduleModal')">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- COLLECTOR EMAIL ALERTS MODAL -->
+  <div id="collectorEmailsModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:460px;">
+      <h3 style="margin:0 0 6px;">Daily Collector Notification Emails</h3>
+      <small style="color:var(--muted);display:block;margin-bottom:14px;">Save email addresses to automatically email each collector at 9:00 AM IST whenever their students are due today or overdue.</small>
+
+      <div class="field" style="margin-bottom:10px;">
+        <label>Aiswarya Email</label>
+        <input type="email" id="emailAiswarya" placeholder="aiswarya@routeupskill.org" />
+      </div>
+      <div class="field" style="margin-bottom:10px;">
+        <label>Divya Email</label>
+        <input type="email" id="emailDivya" placeholder="divya@routeupskill.org" />
+      </div>
+      <div class="field" style="margin-bottom:14px;">
+        <label>Rosemarry Email</label>
+        <input type="email" id="emailRosemarry" placeholder="rosemarry@routeupskill.org" />
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-primary" style="flex:1;" id="saveColEmailsBtn" onclick="submitCollectorEmails()">Save &amp; Enable 9 AM Alerts</button>
+        <button class="btn btn-green" id="sendDueNowBtn" onclick="triggerDueEmailsNow()">Send Today's Now</button>
+        <button class="btn btn-secondary" onclick="closeModal('collectorEmailsModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- STAFF PIN MODAL -->
   <div id="pinModal" class="modal-backdrop hidden">
     <div class="modal" style="max-width:360px;text-align:center;">
@@ -923,12 +1100,51 @@
       recentPayments: [],
       departments: ['Accounts', 'Logistics', 'Data'],
       todaySummary: { total: 0, upi: 0, cash: 0, count: 0 },
-      todayIso: ''
+      todayIso: '',
+      collectorEmails: {}
     };
     let selectedDept = 'ALL';
     let selectedStudent = null;
     let lastReceipt = null;
     let activeTab = 'collect';
+    let selectedDueCollector = 'ALL';
+    let selectedDueBucket = 'DUE_OVERDUE';
+    const NOTIFY_OPT_KEY = 'ra_fee_browser_notify';
+    const NOTIFY_LAST_KEY = 'ra_fee_browser_notify_last';
+
+    function getIstTodayIso() {
+      return (appData && appData.todayIso) || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    }
+
+    function fmtShortDate(iso) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return String(iso || '-');
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function shiftIsoDays(baseIso, days) {
+      const m = String(baseIso || getIstTodayIso()).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+      d.setDate(d.getDate() + days);
+      const yy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return yy + '-' + mm + '-' + dd;
+    }
+
+    function computeMonthDayIso(dayNum, refIso) {
+      const today = refIso || getIstTodayIso();
+      const m = today.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      let yr = m ? Number(m[1]) : new Date().getFullYear();
+      let mo = m ? Number(m[2]) : (new Date().getMonth() + 1);
+      const curDay = m ? Number(m[3]) : new Date().getDate();
+      if (dayNum < curDay) {
+        mo += 1;
+        if (mo > 12) { mo = 1; yr += 1; }
+      }
+      return yr + '-' + String(mo).padStart(2, '0') + '-' + String(dayNum).padStart(2, '0');
+    }
 
     function fmt(n) {
       return '₹' + Number(n || 0).toLocaleString('en-IN');
@@ -1068,12 +1284,13 @@
 
     function switchTab(name, btn) {
       activeTab = name;
-      ['collect', 'history', 'students', 'completed', 'dc'].forEach(t => {
+      ['collect', 'due', 'history', 'students', 'completed', 'dc'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
       });
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       if (btn) btn.classList.add('active');
-      if (name === 'history') renderHistoryTable();
+      if (name === 'due') renderDueTab();
+      else if (name === 'history') renderHistoryTable();
       else if (name === 'students') { renderDeptKpis(); renderAllStudentsTable(); }
       else if (name === 'completed') renderCompletedTable();
       else if (name === 'dc') renderDcTable();
@@ -1085,6 +1302,9 @@
       if (!document.getElementById('payDate').value) {
         document.getElementById('payDate').value = istToday;
         syncFyMonthFromDate();
+      }
+      if (document.getElementById('dueTargetDate') && !document.getElementById('dueTargetDate').value) {
+        document.getElementById('dueTargetDate').value = istToday;
       }
       restoreSavedCollector();
 
@@ -1106,6 +1326,7 @@
           syncFyMonthFromDate();
         }
         renderAll();
+        maybeShowBrowserDueAlert();
       } catch (err) {
         if (err && err.message === 'PIN_REQUIRED') return;
         showToast(err.message || 'Failed to load data', 'error');
@@ -1127,8 +1348,10 @@
       document.getElementById('tabCountCC').textContent = '(' + (appData.completed ? appData.completed.length : 0) + ')';
       document.getElementById('tabCountDC').textContent = '(' + (appData.discontinued ? appData.discontinued.length : 0) + ')';
 
+      renderDueBannerAndCount();
       renderDeptChips();
       renderStudentList();
+      if (activeTab === 'due') renderDueTab();
       if (activeTab === 'history') renderHistoryTable();
       if (activeTab === 'students') { renderDeptKpis(); renderAllStudentsTable(); }
       if (activeTab === 'completed') renderCompletedTable();
@@ -1188,15 +1411,24 @@
         return;
       }
 
+      const todayIso = getIstTodayIso();
       listEl.innerHTML = filtered.slice(0, 150).map(s => {
         const isSel = selectedStudent && selectedStudent.rowIndex === s.rowIndex;
         const balColor = s.balance > 0 ? 'var(--red)' : 'var(--green)';
         const balLabel = s.balance > 0 ? ('Bal: ' + fmt(s.balance)) : 'Paid Full';
+        let dueChip = '';
+        if (s.dueDate && s.balance > 0) {
+          const isDueOrPast = s.dueDate <= todayIso;
+          const dcColor = s.dueDate < todayIso ? '#b91c1c' : (s.dueDate === todayIso ? '#b45309' : '#0369a1');
+          const dcBg = s.dueDate < todayIso ? '#fef2f2' : (s.dueDate === todayIso ? '#fffbeb' : '#f0f9ff');
+          dueChip = `<span style="display:inline-block;margin-top:3px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:${dcBg};color:${dcColor};">Due: ${escapeHtml(fmtShortDate(s.dueDate))}${s.assignedCollector ? ' • ' + escapeHtml(s.assignedCollector) : ''}${isDueOrPast ? (s.dueDate === todayIso ? ' (Today)' : ' (Overdue)') : ''}</span>`;
+        }
         return `
           <div class="student-item ${isSel ? 'selected' : ''}" onclick='selectStudentByRow(${s.rowIndex})'>
             <div>
               <div class="student-name">${escapeHtml(s.name)}</div>
               <div class="student-meta">${escapeHtml(s.rollNo || '-')} &bull; ${escapeHtml(s.department)}${s.course ? ' &bull; ' + escapeHtml(s.course) : ''}</div>
+              ${dueChip}
             </div>
             <div style="text-align:right;">
               <div style="font-weight:700;font-size:13px;">${fmt(s.totalPaid)}</div>
@@ -1246,6 +1478,40 @@
       } else {
         remWrap.classList.add('hidden');
       }
+
+      const dueWrap = document.getElementById('selDueWrap');
+      if (s.balance > 0) {
+        dueWrap.classList.remove('hidden');
+        if (s.dueDate) {
+          const todayIso = getIstTodayIso();
+          const isOver = s.dueDate < todayIso;
+          const isToday = s.dueDate === todayIso;
+          dueWrap.style.background = isOver ? '#fef2f2' : (isToday ? '#fffbeb' : '#eff6ff');
+          dueWrap.style.border = '1px solid ' + (isOver ? '#fecaca' : (isToday ? '#fde68a' : '#bfdbfe'));
+          dueWrap.style.color = isOver ? '#b91c1c' : (isToday ? '#92400e' : '#1e40af');
+          const tag = isOver ? 'OVERDUE' : (isToday ? 'DUE TODAY' : 'SCHEDULED');
+          const origTxt = (s.origDueDate && s.origDueDate !== s.dueDate) ? (' <span style="opacity:.8;">(Shifted from ' + escapeHtml(fmtShortDate(s.origDueDate)) + ')</span>') : '';
+          dueWrap.innerHTML = `
+            <div>
+              <strong>${tag}: ${escapeHtml(fmtShortDate(s.dueDate))}</strong>${origTxt}
+              ${s.assignedCollector ? (' &bull; Collector: <strong>' + escapeHtml(s.assignedCollector) + '</strong>') : ''}
+              ${s.followUpNote ? ('<div style="font-size:11px;opacity:.9;margin-top:2px;">Note: ' + escapeHtml(s.followUpNote) + '</div>') : ''}
+            </div>
+            <button type="button" class="quick-btn" onclick="openRescheduleModal()">Change Date</button>
+          `;
+        } else {
+          dueWrap.style.background = '#f8fafc';
+          dueWrap.style.border = '1px solid #e2e8f0';
+          dueWrap.style.color = '#475569';
+          dueWrap.innerHTML = `
+            <span>No installment due date scheduled yet</span>
+            <button type="button" class="quick-btn" onclick="openRescheduleModal()">+ Set Due Date &amp; Collector</button>
+          `;
+        }
+      } else {
+        dueWrap.classList.add('hidden');
+      }
+      if (document.getElementById('payNextDueDate')) document.getElementById('payNextDueDate').value = '';
 
       document.getElementById('selTotalFee').textContent = fmt(s.totalFee);
       document.getElementById('selTotalPaid').textContent = fmt(s.totalPaid);
@@ -1353,6 +1619,7 @@
       btn.disabled = true;
       btn.textContent = 'Saving & Updating Sheet...';
 
+      const nextDueDate = document.getElementById('payNextDueDate') ? document.getElementById('payNextDueDate').value : '';
       try {
         const res = await callBackend('recordPayment', {
           rowIndex: selectedStudent.rowIndex,
@@ -1364,11 +1631,13 @@
           cashAmount: cash,
           remarks: remarks,
           phone: phone,
-          collectedBy: collectedBy
+          collectedBy: collectedBy,
+          nextDueDate: nextDueDate
         });
         document.getElementById('payUpi').value = 0;
         document.getElementById('payCash').value = 0;
         document.getElementById('payRemarks').value = '';
+        if (document.getElementById('payNextDueDate')) document.getElementById('payNextDueDate').value = '';
         applyServerUpdate(res);
         renderAll();
         openReceiptModal(res.payment);
@@ -2168,12 +2437,15 @@
       const curFyIdx = calM >= 4 ? calM - 4 : calM + 8;
       const nextFyIdx = (curFyIdx + 1) % 12;
       document.getElementById('newStuStartMonth').value = MONTHS_FY[nextFyIdx] || 'Jan';
+      syncNewStuDefaultDueDate();
 
       // Restore collector in Add Student modal
       let savedCol = '';
       try { savedCol = localStorage.getItem(COLLECTOR_KEY) || ''; } catch (e) {}
       const selEl = document.getElementById('newStuCollectorSelect');
       const othEl = document.getElementById('newStuCollectorOther');
+      const assEl = document.getElementById('newStuAssignedCollector');
+      if (assEl) assEl.value = PRESET_COLLECTORS.includes(savedCol) ? savedCol : '';
       if (PRESET_COLLECTORS.includes(savedCol)) {
         selEl.value = savedCol;
         othEl.classList.add('hidden');
@@ -2312,12 +2584,16 @@
       let remarks = '';
       let initialPayNote = '';
       let collectedBy = '';
+      let initialDueDate = '';
+      let assignedCollector = '';
 
       if (plan === 'installment') {
         const slotMode = document.getElementById('newStuSlotMode').value;
         const slotAmt = slotMode === 'None' ? 0 : Math.min(totalFee, Math.max(0, Number(document.getElementById('newStuSlotBooking').value || 0)));
         const months = Math.max(1, Math.min(8, Number(document.getElementById('newStuInstMonths').value || 8)));
         const startMonth = document.getElementById('newStuStartMonth').value;
+        initialDueDate = document.getElementById('newStuDueDate') ? document.getElementById('newStuDueDate').value : '';
+        assignedCollector = document.getElementById('newStuAssignedCollector') ? document.getElementById('newStuAssignedCollector').value.trim() : '';
         const rem = Math.max(0, totalFee - slotAmt);
 
         monthlyPlan = buildMonthlySchedule(rem, months, startMonth);
@@ -2372,6 +2648,8 @@
           initialMonth: todayFyMonth,
           paidDate: istToday,
           collectedBy,
+          assignedCollector: assignedCollector || collectedBy,
+          initialDueDate,
           initialPayNote,
           monthlyPlan,
           remarks
@@ -2398,6 +2676,430 @@
       } finally {
         btn.disabled = false;
         btn.textContent = 'Add Student';
+      }
+    }
+
+    function syncNewStuDefaultDueDate() {
+      const mEl = document.getElementById('newStuStartMonth');
+      const dEl = document.getElementById('newStuDueDate');
+      if (!mEl || !dEl) return;
+      const mName = mEl.value;
+      const calIdx = MONTHS_CAL.indexOf(mName);
+      if (calIdx < 0) return;
+      const todayIso = getIstTodayIso();
+      const todayYear = Number(todayIso.slice(0, 4)) || new Date().getFullYear();
+      const todayMonth = Number(todayIso.slice(5, 7)) || (new Date().getMonth() + 1);
+      const targetMonth = calIdx + 1;
+      const targetYear = targetMonth < todayMonth ? (todayYear + 1) : todayYear;
+      dEl.value = targetYear + '-' + String(targetMonth).padStart(2, '0') + '-05';
+    }
+
+    function setNextDuePreset(monthsAhead) {
+      const base = document.getElementById('payDate').value || getIstTodayIso();
+      const m = base.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return;
+      let yr = Number(m[1]), mo = Number(m[2]) + monthsAhead, day = Number(m[3]);
+      if (selectedStudent && selectedStudent.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedStudent.dueDate)) {
+        day = Number(selectedStudent.dueDate.slice(8, 10)) || day;
+      }
+      while (mo > 12) { mo -= 12; yr += 1; }
+      const maxD = new Date(yr, mo, 0).getDate();
+      document.getElementById('payNextDueDate').value = yr + '-' + String(mo).padStart(2, '0') + '-' + String(Math.min(day, maxD)).padStart(2, '0');
+    }
+
+    // =========================================================================
+    // DUE FOLLOW-UPS, RESCHEDULING & COLLECTOR NOTIFICATIONS
+    // =========================================================================
+
+    function getDueStudentsList() {
+      return (appData.students || []).filter(s => s.balance > 0 && s.dueDate);
+    }
+
+    function matchesDueCollector(s, filterVal) {
+      if (filterVal === 'ALL') return true;
+      const c = String(s.assignedCollector || '').trim().toLowerCase();
+      if (filterVal === 'OTHER') return !c || !PRESET_COLLECTORS.some(p => p.toLowerCase() === c);
+      return c === filterVal.toLowerCase();
+    }
+
+    function renderDueBannerAndCount() {
+      const todayIso = getIstTodayIso();
+      const dueList = getDueStudentsList().filter(s => s.dueDate <= todayIso);
+      const countEl = document.getElementById('tabCountDue');
+      if (countEl) {
+        countEl.innerHTML = dueList.length > 0
+          ? `<span style="background:#dc2626;color:#fff;padding:1px 7px;border-radius:999px;font-size:11px;margin-left:4px;">${dueList.length}</span>`
+          : '';
+      }
+
+      const banner = document.getElementById('dueTopBanner');
+      if (!banner) return;
+      if (dueList.length === 0) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      const byCol = {};
+      dueList.forEach(s => {
+        const c = s.assignedCollector || 'Unassigned';
+        byCol[c] = (byCol[c] || 0) + 1;
+      });
+      document.getElementById('dueTopBannerText').textContent = 'Due Today / Overdue Collections (' + dueList.length + '):';
+      document.getElementById('dueTopBannerActions').innerHTML =
+        Object.keys(byCol).map(c => {
+          const fVal = PRESET_COLLECTORS.includes(c) ? c : (c === 'Unassigned' ? 'OTHER' : c);
+          return `<button class="quick-btn" style="background:#fff;border-color:#f59e0b;color:#92400e;" onclick="openDueForCollector('${escapeHtml(fVal)}')">${escapeHtml(c)} (${byCol[c]})</button>`;
+        }).join('') +
+        `<button class="quick-btn" style="background:#0f172a;color:#fff;border-color:#0f172a;" onclick="openDueForCollector('ALL')">View All Due →</button>`;
+      banner.classList.remove('hidden');
+    }
+
+    function openDueForCollector(colFilter) {
+      selectedDueCollector = colFilter || 'ALL';
+      selectedDueBucket = 'DUE_OVERDUE';
+      switchTab('due', document.getElementById('tabBtnDue'));
+    }
+
+    function resetDueTargetDateToday() {
+      document.getElementById('dueTargetDate').value = getIstTodayIso();
+      renderDueTab();
+    }
+
+    function setDueCollectorFilter(val) {
+      selectedDueCollector = val;
+      renderDueTab();
+    }
+
+    function setDueBucketFilter(val) {
+      selectedDueBucket = val;
+      renderDueTab();
+    }
+
+    function renderDueTab() {
+      const targetEl = document.getElementById('dueTargetDate');
+      const refIso = (targetEl && targetEl.value) ? targetEl.value : getIstTodayIso();
+      if (targetEl && !targetEl.value) targetEl.value = refIso;
+      const plus7Iso = shiftIsoDays(refIso, 7);
+      const q = (document.getElementById('dueSearch') ? document.getElementById('dueSearch').value : '').trim().toLowerCase();
+
+      const allScheduled = getDueStudentsList().sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+      const dueTodayAll = allScheduled.filter(s => s.dueDate === refIso);
+      const overdueAll = allScheduled.filter(s => s.dueDate < refIso);
+
+      const sumBal = arr => arr.reduce((sum, s) => sum + Number(s.balance || 0), 0);
+      document.getElementById('kpiDueTodayCount').textContent = dueTodayAll.length;
+      document.getElementById('kpiDueTodayBal').textContent = fmt(sumBal(dueTodayAll)) + ' total balance';
+      document.getElementById('kpiOverdueCount').textContent = overdueAll.length;
+      document.getElementById('kpiOverdueBal').textContent = fmt(sumBal(overdueAll)) + ' total balance';
+      document.getElementById('kpiAllScheduledCount').textContent = allScheduled.length;
+      document.getElementById('kpiAllScheduledBal').textContent = fmt(sumBal(allScheduled)) + ' total balance';
+
+      const colDue = allScheduled.filter(s => matchesDueCollector(s, selectedDueCollector) && s.dueDate <= refIso);
+      document.getElementById('kpiSelColLabel').textContent = selectedDueCollector === 'ALL' ? 'All Collectors Due' : (selectedDueCollector + ' Due');
+      document.getElementById('kpiSelColCount').textContent = colDue.length;
+      document.getElementById('kpiSelColBal').textContent = fmt(sumBal(colDue)) + ' due on/before ' + fmtShortDate(refIso);
+
+      // Collector chips
+      const colOpts = [
+        { val: 'ALL', label: 'All Collectors' },
+        { val: 'Aiswarya', label: 'Aiswarya' },
+        { val: 'Divya', label: 'Divya' },
+        { val: 'Rosemarry', label: 'Rosemarry' },
+        { val: 'OTHER', label: 'Other / Unassigned' }
+      ];
+      document.getElementById('dueCollectorChips').innerHTML = colOpts.map(o => {
+        const cnt = allScheduled.filter(s => matchesDueCollector(s, o.val) && s.dueDate <= refIso).length;
+        return `<button class="chip ${selectedDueCollector === o.val ? 'active' : ''}" onclick="setDueCollectorFilter('${o.val}')">${escapeHtml(o.label)} (${cnt})</button>`;
+      }).join('');
+
+      // Bucket chips
+      const buckets = [
+        { val: 'DUE_OVERDUE', label: 'Due Today + Overdue' },
+        { val: 'TODAY', label: 'Due Today Only' },
+        { val: 'OVERDUE', label: 'Overdue' },
+        { val: 'UPCOMING7', label: 'Next 7 Days' },
+        { val: 'ALL', label: 'All Scheduled' }
+      ];
+      document.getElementById('dueBucketChips').innerHTML = buckets.map(b => `
+        <button class="chip ${selectedDueBucket === b.val ? 'active' : ''}" onclick="setDueBucketFilter('${b.val}')">${escapeHtml(b.label)}</button>
+      `).join('');
+
+      const rows = allScheduled.filter(s => {
+        if (!matchesDueCollector(s, selectedDueCollector)) return false;
+        if (selectedDueBucket === 'DUE_OVERDUE' && s.dueDate > refIso) return false;
+        if (selectedDueBucket === 'TODAY' && s.dueDate !== refIso) return false;
+        if (selectedDueBucket === 'OVERDUE' && s.dueDate >= refIso) return false;
+        if (selectedDueBucket === 'UPCOMING7' && (s.dueDate <= refIso || s.dueDate > plus7Iso)) return false;
+        if (q) {
+          const hay = (s.name + ' ' + s.rollNo + ' ' + s.phone + ' ' + s.assignedCollector + ' ' + s.followUpNote).toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('dueBody');
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty-state">No due collections matching this filter for ' + escapeHtml(fmtShortDate(refIso)) + '.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map(s => {
+        const isOver = s.dueDate < refIso;
+        const isToday = s.dueDate === refIso;
+        const statusTag = isOver
+          ? '<span class="badge badge-check" style="background:#fee2e2;color:#b91c1c;">OVERDUE</span>'
+          : (isToday ? '<span class="badge badge-check" style="background:#fef3c7;color:#b45309;">DUE TODAY</span>' : '<span class="badge badge-course">SCHEDULED</span>');
+        const shiftInfo = (s.origDueDate && s.origDueDate !== s.dueDate)
+          ? `<div style="font-size:11px;color:#64748b;margin-top:2px;">Shifted from ${escapeHtml(fmtShortDate(s.origDueDate))}</div>`
+          : '';
+        const waPhone = normalizePhone(s.phone);
+        const waMsg = encodeURIComponent(
+          'Hi ' + s.name + ', gentle reminder from Route Upskill Academy: your fee installment (Total Balance: ' + fmt(s.balance) + ') is scheduled for ' + fmtShortDate(s.dueDate) + '. Please let ' + (s.assignedCollector || 'our accounts team') + ' know once completed.'
+        );
+        return `
+          <tr>
+            <td>
+              <strong>${escapeHtml(s.name)}</strong>
+              <div style="font-size:11px;color:var(--muted);">${escapeHtml(s.rollNo || '-')} &bull; ${escapeHtml(s.department)}${s.phone ? ' &bull; ' + escapeHtml(s.phone) : ''}</div>
+            </td>
+            <td style="font-weight:800;color:var(--red);">${fmt(s.balance)}</td>
+            <td>
+              ${statusTag}
+              <div style="font-weight:700;margin-top:3px;">${escapeHtml(fmtShortDate(s.dueDate))}</div>
+              ${shiftInfo}
+            </td>
+            <td><span class="badge badge-course">${escapeHtml(s.assignedCollector || 'Unassigned')}</span></td>
+            <td><small>${escapeHtml(s.followUpNote || '-')}</small></td>
+            <td style="white-space:nowrap;">
+              <button class="quick-btn" style="background:var(--primary);color:#fff;border-color:var(--primary);" onclick="collectFromDue(${s.rowIndex})">Collect</button>
+              <button class="quick-btn" style="background:#fffbeb;border-color:#fde68a;color:#92400e;" onclick="openRescheduleForRow(${s.rowIndex})">Change Date</button>
+              ${waPhone ? `<a class="quick-btn" style="text-decoration:none;background:#dcfce7;color:#15803d;border-color:#86efac;" target="_blank" href="https://wa.me/${waPhone}?text=${waMsg}">WhatsApp</a>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function collectFromDue(rowIndex) {
+      const s = (appData.students || []).find(x => x.rowIndex === rowIndex);
+      if (!s) return;
+      switchTab('collect', document.querySelector('.tab-btn'));
+      selectStudent(s, false);
+      if (s.assignedCollector) {
+        const selEl = document.getElementById('payCollectorSelect');
+        const othEl = document.getElementById('payCollectorOther');
+        if (PRESET_COLLECTORS.includes(s.assignedCollector)) {
+          selEl.value = s.assignedCollector;
+          othEl.classList.add('hidden');
+        } else {
+          selEl.value = '__OTHER__';
+          othEl.value = s.assignedCollector;
+          othEl.classList.remove('hidden');
+        }
+      }
+      document.getElementById('payUpi').focus();
+    }
+
+    let resTargetStudent = null;
+
+    function openRescheduleForRow(rowIndex) {
+      const s = (appData.students || []).find(x => x.rowIndex === rowIndex);
+      if (!s) return;
+      resTargetStudent = s;
+      openRescheduleModal(s);
+    }
+
+    function openRescheduleModal(stuArg) {
+      const s = stuArg || selectedStudent;
+      if (!s) return;
+      resTargetStudent = s;
+      const todayIso = getIstTodayIso();
+      document.getElementById('resStuLabel').textContent = s.name + ' (' + (s.rollNo || s.department) + ') • Balance: ' + fmt(s.balance);
+      document.getElementById('resDueDate').value = s.dueDate || todayIso;
+      document.getElementById('resOrigDueDate').value = s.origDueDate || s.dueDate || '';
+      document.getElementById('resNote').value = s.followUpNote || '';
+
+      const col = s.assignedCollector || (function() { try { return localStorage.getItem(COLLECTOR_KEY) || ''; } catch (e) { return ''; } })();
+      const selEl = document.getElementById('resCollectorSelect');
+      const othEl = document.getElementById('resCollectorOther');
+      if (PRESET_COLLECTORS.includes(col)) {
+        selEl.value = col;
+        othEl.classList.add('hidden');
+      } else if (col) {
+        selEl.value = '__OTHER__';
+        othEl.value = col;
+        othEl.classList.remove('hidden');
+      } else {
+        selEl.value = '';
+        othEl.value = '';
+        othEl.classList.add('hidden');
+      }
+
+      document.getElementById('clearResBtn').classList.toggle('hidden', !s.dueDate);
+      updateReschedulePreview();
+      document.getElementById('rescheduleModal').classList.remove('hidden');
+    }
+
+    function setResDuePreset(kind) {
+      const todayIso = getIstTodayIso();
+      let val = todayIso;
+      if (kind === 'day5') val = computeMonthDayIso(5, todayIso);
+      else if (kind === 'day15') val = computeMonthDayIso(15, todayIso);
+      else if (kind === 'plus7') val = shiftIsoDays(todayIso, 7);
+      else if (kind === 'plus15') val = shiftIsoDays(todayIso, 15);
+      document.getElementById('resDueDate').value = val;
+      updateReschedulePreview();
+    }
+
+    function onResCollectorChange() {
+      const sel = document.getElementById('resCollectorSelect').value;
+      const oth = document.getElementById('resCollectorOther');
+      if (sel === '__OTHER__') { oth.classList.remove('hidden'); oth.focus(); }
+      else { oth.classList.add('hidden'); }
+      updateReschedulePreview();
+    }
+
+    function getResCollector() {
+      const sel = document.getElementById('resCollectorSelect').value;
+      return sel === '__OTHER__' ? document.getElementById('resCollectorOther').value.trim() : sel.trim();
+    }
+
+    function updateReschedulePreview() {
+      const s = resTargetStudent || selectedStudent;
+      const bal = s ? s.balance : 0;
+      const dt = document.getElementById('resDueDate').value;
+      const col = getResCollector();
+      document.getElementById('resSumBal').textContent = fmt(bal);
+      document.getElementById('resSumDate').textContent = dt ? fmtShortDate(dt) : '-';
+      document.getElementById('resSumCol').textContent = col || '-';
+    }
+
+    async function submitFollowUp(clearDue) {
+      const s = resTargetStudent || selectedStudent;
+      if (!s) return;
+      const dueDate = document.getElementById('resDueDate').value;
+      const origDueDate = document.getElementById('resOrigDueDate').value;
+      const assignedCollector = getResCollector();
+      const followUpNote = document.getElementById('resNote').value.trim();
+
+      if (!clearDue && !dueDate) {
+        showToast('Please select the promised due date', 'error');
+        return;
+      }
+      if (!clearDue && !assignedCollector) {
+        showToast('Please select which collector is following up', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('saveResBtn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      try {
+        const res = await callBackend('saveFollowUp', {
+          rowIndex: s.rowIndex,
+          rollNo: s.rollNo,
+          studentName: s.name,
+          dueDate: dueDate,
+          origDueDate: origDueDate,
+          assignedCollector: assignedCollector,
+          followUpNote: followUpNote,
+          clearDue: Boolean(clearDue)
+        });
+        applyServerUpdate(res);
+        if (selectedStudent && res.updatedStudent && selectedStudent.rowIndex === res.updatedStudent.rowIndex) {
+          selectedStudent = res.updatedStudent;
+        }
+        closeModal('rescheduleModal');
+        renderAll();
+        showToast(clearDue ? 'Due schedule cleared' : ('Scheduled ' + fmtShortDate(dueDate) + ' → ' + assignedCollector));
+      } catch (err) {
+        showToast(err.message || 'Failed to save due schedule', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Due Date';
+      }
+    }
+
+    function enableBrowserNotifications() {
+      if (!('Notification' in window)) {
+        showToast('Browser notifications not supported on this device', 'error');
+        return;
+      }
+      Notification.requestPermission().then(perm => {
+        if (perm === 'granted') {
+          try { localStorage.setItem(NOTIFY_OPT_KEY, '1'); } catch (e) {}
+          showToast('Browser due alerts enabled!');
+          maybeShowBrowserDueAlert(true);
+        } else {
+          showToast('Permission denied for browser notifications', 'error');
+        }
+      });
+    }
+
+    function maybeShowBrowserDueAlert(forceNow = false) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      try {
+        if (!forceNow && localStorage.getItem(NOTIFY_OPT_KEY) !== '1') return;
+        const todayIso = getIstTodayIso();
+        if (!forceNow && localStorage.getItem(NOTIFY_LAST_KEY) === todayIso) return;
+        const dueList = getDueStudentsList().filter(s => s.dueDate <= todayIso);
+        if (dueList.length === 0) return;
+        const savedCol = localStorage.getItem(COLLECTOR_KEY) || '';
+        const mine = savedCol ? dueList.filter(s => matchesDueCollector(s, savedCol)) : dueList;
+        const target = mine.length > 0 ? mine : dueList;
+        const body = target.slice(0, 3).map(s => s.name + ' (' + fmt(s.balance) + ')').join(', ') + (target.length > 3 ? ' +' + (target.length - 3) + ' more' : '');
+        new Notification('Route Academy Fee Due (' + target.length + ')', { body: body });
+        localStorage.setItem(NOTIFY_LAST_KEY, todayIso);
+      } catch (e) {}
+    }
+
+    function openCollectorEmailsModal() {
+      const map = appData.collectorEmails || {};
+      document.getElementById('emailAiswarya').value = map.Aiswarya || '';
+      document.getElementById('emailDivya').value = map.Divya || '';
+      document.getElementById('emailRosemarry').value = map.Rosemarry || '';
+      document.getElementById('collectorEmailsModal').classList.remove('hidden');
+    }
+
+    async function submitCollectorEmails() {
+      const btn = document.getElementById('saveColEmailsBtn');
+      btn.disabled = true;
+      try {
+        const emails = {
+          Aiswarya: document.getElementById('emailAiswarya').value.trim(),
+          Divya: document.getElementById('emailDivya').value.trim(),
+          Rosemarry: document.getElementById('emailRosemarry').value.trim()
+        };
+        const res = await callBackend('saveCollectorEmails', { emails });
+        appData.collectorEmails = res.collectorEmails || emails;
+        saveLocalCache(appData);
+        showToast(res.triggerActive ? 'Saved & Daily 9 AM Email Trigger Active!' : 'Collector emails saved!');
+      } catch (err) {
+        showToast(err.message || 'Failed to save emails', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function triggerDueEmailsNow() {
+      const btn = document.getElementById('sendDueNowBtn');
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+      try {
+        const res = await callBackend('sendDueNotificationsNow', { todayIso: getIstTodayIso() });
+        const sentCnt = (res.sent || []).reduce((sum, x) => sum + x.count, 0);
+        if (sentCnt > 0) {
+          showToast('Sent email alerts for ' + sentCnt + ' student(s)!');
+        } else if ((res.missingEmails || []).length > 0) {
+          showToast('Save collector emails first (' + res.missingEmails.map(m => m.collector).join(', ') + ')', 'error');
+        } else {
+          showToast('No due/overdue students scheduled for today.');
+        }
+      } catch (err) {
+        showToast(err.message || 'Failed to send notifications', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Send Today's Now";
       }
     }
 
