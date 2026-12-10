@@ -292,7 +292,12 @@
             <button class="btn btn-secondary" style="padding:6px 10px;font-size:12px;" onclick="openAddStudentModal()">+ Add Student</button>
           </div>
           <div class="chips" id="collectDeptChips"></div>
-          <input type="text" id="studentSearch" placeholder="Search Name, Roll No, Batch, Course or Phone..." oninput="renderStudentList()" />
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+            <select id="collectBatchFilter" style="width:auto;max-width:170px;" onchange="renderStudentList()">
+              <option value="ALL">All Batches</option>
+            </select>
+            <input type="text" id="studentSearch" style="flex:1;min-width:160px;" placeholder="Search Name, Roll No, Batch, Course or Phone..." oninput="renderStudentList()" />
+          </div>
           <div class="student-list" id="studentList">
             <div class="empty-state">Loading students...</div>
           </div>
@@ -333,6 +338,7 @@
                 <span>Course: <strong id="selCourse">-</strong></span>
                 <span>Batch: <strong id="selBatch">-</strong></span>
                 <span>Faculty: <strong id="selFaculty">-</strong></span>
+                <span>Admission: <strong id="selStartDate">-</strong></span>
                 <span>Duration: <strong id="selDuration">-</strong></span>
                 <span id="selReferralWrap" class="hidden">Referral/Disc: <strong id="selReferral">₹0</strong></span>
               </div>
@@ -357,6 +363,10 @@
               </div>
             </div>
 
+            <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:12px;font-weight:700;color:var(--muted);">Monthly Schedule &amp; Paid (Click any month to edit)</span>
+              <button type="button" class="quick-btn" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;" onclick="openInstallmentsModal()">Edit Installments (8→6) &amp; Months</button>
+            </div>
             <div class="months-grid" id="selMonthsGrid"></div>
 
             <div class="form-row">
@@ -430,6 +440,20 @@
                   <button type="button" class="quick-btn" onclick="setNextDuePreset(1)">+1 Mo</button>
                   <button type="button" class="quick-btn" onclick="document.getElementById('payNextDueDate').value=''">Clear</button>
                 </div>
+              </div>
+            </div>
+
+            <div class="field" style="margin-bottom:10px;">
+              <label>GST Billing Option (For Bill &amp; Daily Sheet)</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <select id="payGstMode" style="flex:1;min-width:210px;" onchange="updateLiveCalc()">
+                  <option value="INCLUDED">GST Included (18% — CGST 9% + SGST 9%)</option>
+                  <option value="EXCLUDED">GST Excluded (0% / Non-GST Course)</option>
+                </select>
+                <button type="button" class="quick-btn" onclick="applyPlus18GstToPayment()">+ Add 18% GST to Amt</button>
+              </div>
+              <div id="calcGstLine" style="font-size:12px;color:#0f172a;background:#f1f5f9;padding:5px 10px;border-radius:6px;margin-top:6px;">
+                Course Fee (Excl. GST): <strong>₹0</strong> &bull; GST (18%): <strong>₹0</strong>
               </div>
             </div>
 
@@ -510,16 +534,28 @@
     <!-- TAB 2: TODAY & RECENT PAYMENTS -->
     <section id="tab-history" class="hidden">
       <div class="kpi-grid">
-        <div class="kpi"><small>Today Total</small><div class="val" id="kpiTodayTotal">₹0</div></div>
-        <div class="kpi"><small>Today UPI / Account</small><div class="val" style="color:var(--primary);" id="kpiTodayUpi">₹0</div></div>
-        <div class="kpi"><small>Today Cash</small><div class="val" style="color:var(--green);" id="kpiTodayCash">₹0</div></div>
-        <div class="kpi"><small>Today Receipts</small><div class="val" id="kpiTodayCount">0</div></div>
+        <div class="kpi"><small id="lblDayTotal">Selected Day Total</small><div class="val" id="kpiTodayTotal">₹0</div><div class="sub" id="kpiTodayGstSub">Excl. GST: ₹0 • GST: ₹0</div></div>
+        <div class="kpi"><small>Day UPI / Account</small><div class="val" style="color:var(--primary);" id="kpiTodayUpi">₹0</div></div>
+        <div class="kpi"><small>Day Cash</small><div class="val" style="color:var(--green);" id="kpiTodayCash">₹0</div></div>
+        <div class="kpi"><small>Day Receipts</small><div class="val" id="kpiTodayCount">0</div></div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi" style="border-left:4px solid var(--primary);"><small id="lblMonthTotal">Monthly Total</small><div class="val" style="color:var(--primary);" id="kpiMonthTotal">₹0</div><div class="sub" id="kpiMonthGstSub">Excl. GST: ₹0 • GST: ₹0</div></div>
+        <div class="kpi"><small>Month UPI / Account</small><div class="val" id="kpiMonthUpi">₹0</div></div>
+        <div class="kpi"><small>Month Cash</small><div class="val" style="color:var(--green);" id="kpiMonthCash">₹0</div></div>
+        <div class="kpi"><small>Month Receipts</small><div class="val" id="kpiMonthCount">0</div></div>
       </div>
 
       <div class="card">
         <div class="card-title">
-          <span>Recent Transactions</span>
-          <input type="text" id="histSearch" style="max-width:280px;" placeholder="Filter by name, roll, collector, date..." oninput="renderHistoryTable()" />
+          <span>Payment Receipts &amp; Daily/Monthly Log</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <div class="chips" style="margin-bottom:0;" id="histViewChips"></div>
+            <input type="date" id="histFilterDate" style="width:auto;padding:6px 8px;font-size:12px;" onchange="onHistDateChanged()" />
+            <input type="month" id="histFilterMonth" style="width:auto;padding:6px 8px;font-size:12px;" onchange="onHistMonthChanged()" />
+            <input type="text" id="histSearch" style="width:200px;padding:7px 10px;font-size:12px;" placeholder="Name, roll, collector, GST..." oninput="renderHistoryTable()" />
+          </div>
         </div>
         <div class="table-wrap">
           <table>
@@ -529,9 +565,10 @@
                 <th>Receipt No</th>
                 <th>Student</th>
                 <th>Roll No</th>
-                <th>Dept</th>
-                <th>UPI (₹)</th>
-                <th>Cash (₹)</th>
+                <th>Dept / Batch</th>
+                <th>Course Excl. GST</th>
+                <th>GST</th>
+                <th>UPI / Cash</th>
                 <th>Total (₹)</th>
                 <th>Collected By</th>
                 <th>Receipt</th>
@@ -551,18 +588,21 @@
         <div class="card-title">
           <span>Active Students Directory</span>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <select id="allDeptFilter" style="width:auto;" onchange="renderAllStudentsTable()">
+            <select id="allDeptFilter" style="width:auto;" onchange="refreshAllBatchDropdown();renderAllStudentsTable()">
               <option value="ALL">All Departments</option>
               <option value="Accounts">Accounts</option>
               <option value="Logistics">Logistics</option>
               <option value="Data">Data</option>
+            </select>
+            <select id="allBatchFilter" style="width:auto;max-width:170px;" onchange="renderAllStudentsTable()">
+              <option value="ALL">All Batches</option>
             </select>
             <select id="allBalFilter" style="width:auto;" onchange="renderAllStudentsTable()">
               <option value="ALL">All Balances</option>
               <option value="DUE">Balance Due (&gt; ₹0)</option>
               <option value="PAID">Fully Paid (₹0)</option>
             </select>
-            <input type="text" id="allStudentSearch" style="width:220px;" placeholder="Search name, roll no, batch..." oninput="renderAllStudentsTable()" />
+            <input type="text" id="allStudentSearch" style="width:200px;" placeholder="Search name, roll no, batch..." oninput="renderAllStudentsTable()" />
           </div>
         </div>
         <div class="table-wrap">
@@ -741,9 +781,49 @@
 
   <!-- EDIT STUDENT MODAL -->
   <div id="editStudentModal" class="modal-backdrop hidden">
-    <div class="modal">
-      <h3 style="margin:0 0 12px;">Edit Student Details</h3>
+    <div class="modal" style="max-width:580px;">
+      <h3 style="margin:0 0 6px;">Edit Student Details</h3>
       <div style="font-size:13px;color:var(--muted);margin-bottom:12px;" id="editStuLabel"></div>
+
+      <div class="form-row">
+        <div class="field">
+          <label>Student Name *</label>
+          <input type="text" id="editStuName" placeholder="Full Name" />
+        </div>
+        <div class="field">
+          <label>Student ID / Roll No</label>
+          <input type="text" id="editStuRoll" placeholder="e.g. RADA1501" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label>Department</label>
+          <select id="editStuDept" onchange="populateEditBatchAndCourse()">
+            <option value="Accounts">Accounts</option>
+            <option value="Logistics">Logistics</option>
+            <option value="Data">Data</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Batch (Moves Student Automatically in Sheet)</label>
+          <select id="editStuBatchSelect" onchange="onSelectOrNewChange('editStuBatchSelect','editStuBatchOther')"></select>
+          <input type="text" id="editStuBatchOther" class="hidden" style="margin-top:6px;" placeholder="Enter batch name..." />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label>Course</label>
+          <select id="editStuCourseSelect" onchange="onSelectOrNewChange('editStuCourseSelect','editStuCourseOther')"></select>
+          <input type="text" id="editStuCourseOther" class="hidden" style="margin-top:6px;" placeholder="Enter course name..." />
+        </div>
+        <div class="field">
+          <label>Admission / Starting Date</label>
+          <input type="date" id="editStuStartDate" />
+        </div>
+      </div>
+
       <div class="form-row">
         <div class="field">
           <label>Total Course Fee (₹)</label>
@@ -754,6 +834,7 @@
           <input type="number" id="editStuReferral" min="0" step="500" />
         </div>
       </div>
+
       <div class="form-row">
         <div class="field">
           <label>Phone / WhatsApp</label>
@@ -764,23 +845,101 @@
           <input type="text" id="editStuStatus" placeholder="e.g. Ongoing / Paused" />
         </div>
       </div>
+
       <div class="form-row">
         <div class="field">
-          <label>Course</label>
-          <input type="text" id="editStuCourse" />
+          <label>Faculty</label>
+          <input type="text" id="editStuFaculty" placeholder="Optional" />
         </div>
         <div class="field">
-          <label>Batch</label>
-          <input type="text" id="editStuBatch" />
+          <label>Duration</label>
+          <input type="text" id="editStuDuration" placeholder="e.g. 6 Months" />
         </div>
       </div>
-      <div class="field" style="margin-bottom:14px;">
+
+      <div class="field" style="margin-bottom:12px;">
         <label>Follow-up Remarks</label>
         <input type="text" id="editStuRemarks" />
       </div>
+
+      <div style="margin-bottom:12px;">
+        <button type="button" class="btn btn-secondary" style="width:100%;font-size:13px;padding:8px 12px;background:#eff6ff;border-color:#bfdbfe;color:#1e40af;" onclick="openInstallmentsFromEditModal()">
+          Edit Installment Count (e.g. 8 → 6 Months) &amp; Monthly Paid Amounts
+        </button>
+      </div>
+
       <div style="display:flex;gap:8px;">
-        <button class="btn btn-primary" style="flex:1;" id="saveEditStuBtn" onclick="submitEditStudent()">Save Changes</button>
+        <button class="btn btn-primary" style="flex:1;" id="saveEditStuBtn" onclick="submitEditStudent()">Save Student Changes</button>
         <button class="btn btn-secondary" onclick="closeModal('editStudentModal')">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT INSTALLMENTS & MONTHLY AMOUNTS MODAL -->
+  <div id="editInstallmentsModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:600px;">
+      <h3 style="margin:0 0 6px;">Edit Installment Plan &amp; Monthly Paid</h3>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:12px;" id="instModalLabel"></div>
+
+      <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px;margin-bottom:12px;">
+        <div style="font-size:12px;font-weight:700;color:#1e40af;margin-bottom:8px;">Quick Re-Split Unpaid Balance (e.g. Change 8 Months → 6 Months)</div>
+        <div class="form-row" style="margin-bottom:8px;">
+          <div class="field">
+            <label>New Installment Months</label>
+            <select id="instSplitMonths">
+              <option value="1">1 Month</option><option value="2">2 Months</option><option value="3">3 Months</option>
+              <option value="4">4 Months</option><option value="5">5 Months</option><option value="6" selected>6 Months</option>
+              <option value="7">7 Months</option><option value="8">8 Months</option><option value="9">9 Months</option>
+              <option value="10">10 Months</option><option value="11">11 Months</option><option value="12">12 Months</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Starting From Month</label>
+            <select id="instSplitStartMonth">
+              <option value="Apr">Apr</option><option value="May">May</option><option value="Jun">Jun</option>
+              <option value="Jul">Jul</option><option value="Aug">Aug</option><option value="Sep">Sep</option>
+              <option value="Oct">Oct</option><option value="Nov">Nov</option><option value="Dec">Dec</option>
+              <option value="Jan">Jan</option><option value="Feb">Feb</option><option value="Mar">Mar</option>
+            </select>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary" style="width:100%;padding:8px;font-size:12px;background:#fff;border-color:#93c5fd;color:#1d4ed8;" onclick="reSplitRemainingInstallments()">
+          Apply New Installment Split Across Selected Months
+        </button>
+      </div>
+
+      <div style="max-height:290px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th>Installment Plan (₹)</th>
+              <th>Paid Amount (₹)</th>
+              <th>Month Balance</th>
+            </tr>
+          </thead>
+          <tbody id="instMonthsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="summary-box" style="margin:8px 0 12px;">
+        <div>
+          <small>Net Course Fee</small>
+          <strong id="instSumNet">₹0</strong>
+        </div>
+        <div>
+          <small>Total Paid (All Months)</small>
+          <strong id="instSumPaid" style="color:#34d399;">₹0</strong>
+        </div>
+        <div>
+          <small>Remaining Balance</small>
+          <strong id="instSumBal" style="color:#fbbf24;">₹0</strong>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-primary" style="flex:1;" id="saveInstBtn" onclick="submitInstallmentsEdit()">Save Installments &amp; Months</button>
+        <button class="btn btn-secondary" onclick="closeModal('editInstallmentsModal')">Cancel</button>
       </div>
     </div>
   </div>
@@ -805,22 +964,34 @@
           <input type="text" id="newStuRoll" placeholder="e.g. RADA1501" />
         </div>
         <div class="field">
+          <label>Admission Date *</label>
+          <input type="date" id="newStuAdmissionDate" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
           <label>Department</label>
-          <select id="newStuDept">
+          <select id="newStuDept" onchange="populateNewBatchAndCourse()">
             <option value="Accounts">Accounts</option>
             <option value="Logistics">Logistics</option>
             <option value="Data">Data</option>
           </select>
         </div>
+        <div class="field">
+          <label>Batch (Select Batch or Add New)</label>
+          <select id="newStuBatchSelect" onchange="onSelectOrNewChange('newStuBatchSelect','newStuBatchOther')"></select>
+          <input type="text" id="newStuBatchOther" class="hidden" style="margin-top:6px;" placeholder="Enter new batch name..." />
+        </div>
       </div>
       <div class="form-row">
         <div class="field">
-          <label>Batch</label>
-          <input type="text" id="newStuBatch" placeholder="e.g. RADA15" />
+          <label>Course</label>
+          <select id="newStuCourseSelect" onchange="onSelectOrNewChange('newStuCourseSelect','newStuCourseOther')"></select>
+          <input type="text" id="newStuCourseOther" class="hidden" style="margin-top:6px;" placeholder="Enter course name..." />
         </div>
         <div class="field">
-          <label>Course</label>
-          <input type="text" id="newStuCourse" placeholder="e.g. Data Analysis / Cpat" />
+          <label>Faculty (Optional)</label>
+          <input type="text" id="newStuFaculty" placeholder="Optional" />
         </div>
       </div>
 
@@ -931,16 +1102,27 @@
       </div>
 
       <div id="newStuCollectorRow" class="field" style="margin-bottom:10px;">
-        <label>Collected By (Collector Name) *</label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <select id="newStuCollectorSelect" style="flex:1;min-width:180px;" onchange="onNewStuCollectorChange()">
-            <option value="">-- Select Collector --</option>
-            <option value="Aiswarya">Aiswarya</option>
-            <option value="Divya">Divya</option>
-            <option value="Rosemarry">Rosemarry</option>
-            <option value="__OTHER__">Other (Enter Name)</option>
-          </select>
-          <input type="text" id="newStuCollectorOther" class="hidden" style="flex:1;min-width:180px;" placeholder="Enter collector name..." />
+        <div class="form-row" style="margin-bottom:0;">
+          <div class="field">
+            <label>Collected By (Collector Name) *</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <select id="newStuCollectorSelect" style="flex:1;min-width:150px;" onchange="onNewStuCollectorChange()">
+                <option value="">-- Select Collector --</option>
+                <option value="Aiswarya">Aiswarya</option>
+                <option value="Divya">Divya</option>
+                <option value="Rosemarry">Rosemarry</option>
+                <option value="__OTHER__">Other (Enter Name)</option>
+              </select>
+              <input type="text" id="newStuCollectorOther" class="hidden" style="flex:1;min-width:150px;" placeholder="Enter collector name..." />
+            </div>
+          </div>
+          <div class="field">
+            <label>GST Billing (For Receipt &amp; Sheet)</label>
+            <select id="newStuGstMode">
+              <option value="INCLUDED">GST Included (18%)</option>
+              <option value="EXCLUDED">GST Excluded (0%)</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -1260,7 +1442,7 @@
         }
         if (res.newPayment) {
           appData.recentPayments.unshift(res.newPayment);
-          if (appData.recentPayments.length > 150) appData.recentPayments.length = 150;
+          if (appData.recentPayments.length > 500) appData.recentPayments.length = 500;
           const todayKey = res.todayIso || appData.todayIso;
           if (res.newPayment.paidDate === todayKey) {
             appData.todaySummary.total = Number(appData.todaySummary.total || 0) + Number(res.newPayment.amount || 0);
@@ -1306,6 +1488,12 @@
       if (document.getElementById('dueTargetDate') && !document.getElementById('dueTargetDate').value) {
         document.getElementById('dueTargetDate').value = istToday;
       }
+      if (document.getElementById('histFilterDate') && !document.getElementById('histFilterDate').value) {
+        document.getElementById('histFilterDate').value = istToday;
+      }
+      if (document.getElementById('histFilterMonth') && !document.getElementById('histFilterMonth').value) {
+        document.getElementById('histFilterMonth').value = istToday.slice(0, 7);
+      }
       restoreSavedCollector();
 
       if (!forceFresh && (!IS_GAS ? Boolean(getPin()) : true)) {
@@ -1350,6 +1538,8 @@
 
       renderDueBannerAndCount();
       renderDeptChips();
+      refreshCollectBatchDropdown();
+      refreshAllBatchDropdown();
       renderStudentList();
       if (activeTab === 'due') renderDueTab();
       if (activeTab === 'history') renderHistoryTable();
@@ -1359,8 +1549,8 @@
 
       if (selectedStudent) {
         const refreshed = appData.students.find(s =>
-          (selectedStudent.rollNo && s.rollNo === selectedStudent.rollNo) ||
-          (s.rowIndex === selectedStudent.rowIndex && s.name === selectedStudent.name)
+          s.rowIndex === selectedStudent.rowIndex ||
+          (selectedStudent.rollNo && s.rollNo === selectedStudent.rollNo)
         );
         if (refreshed) {
           selectStudent(refreshed, true);
@@ -1390,13 +1580,60 @@
     function setDeptFilter(d) {
       selectedDept = d;
       renderDeptChips();
+      refreshCollectBatchDropdown();
       renderStudentList();
+    }
+
+    function getBatchesForDept(dept) {
+      const set = new Set();
+      if (dept === 'ALL') {
+        Object.values(appData.batchesByDept || {}).forEach(arr => (arr || []).forEach(b => b && set.add(b)));
+        (appData.students || []).forEach(s => { if (s.batch) set.add(s.batch); });
+      } else {
+        ((appData.batchesByDept && appData.batchesByDept[dept]) || []).forEach(b => b && set.add(b));
+        (appData.students || []).forEach(s => { if (s.department === dept && s.batch) set.add(s.batch); });
+      }
+      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }
+
+    function getCoursesForDept(dept) {
+      const set = new Set();
+      if (dept === 'ALL') {
+        Object.values(appData.coursesByDept || {}).forEach(arr => (arr || []).forEach(c => c && set.add(c)));
+        (appData.students || []).forEach(s => { if (s.course) set.add(s.course); });
+      } else {
+        ((appData.coursesByDept && appData.coursesByDept[dept]) || []).forEach(c => c && set.add(c));
+        (appData.students || []).forEach(s => { if (s.department === dept && s.course) set.add(s.course); });
+      }
+      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }
+
+    function refreshBatchFilterEl(elId, dept) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      const cur = el.value || 'ALL';
+      const batches = getBatchesForDept(dept);
+      el.innerHTML = '<option value="ALL">All Batches (' + batches.length + ')</option>' +
+        batches.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
+      el.value = batches.includes(cur) ? cur : 'ALL';
+    }
+
+    function refreshCollectBatchDropdown() {
+      refreshBatchFilterEl('collectBatchFilter', selectedDept);
+    }
+
+    function refreshAllBatchDropdown() {
+      const dEl = document.getElementById('allDeptFilter');
+      refreshBatchFilterEl('allBatchFilter', dEl ? dEl.value : 'ALL');
     }
 
     function renderStudentList() {
       const q = document.getElementById('studentSearch').value.trim().toLowerCase();
+      const bEl = document.getElementById('collectBatchFilter');
+      const bFilter = bEl ? bEl.value : 'ALL';
       const filtered = appData.students.filter(s => {
         if (selectedDept !== 'ALL' && s.department !== selectedDept) return false;
+        if (bFilter !== 'ALL' && s.batch !== bFilter) return false;
         if (!q) return true;
         return (s.name || '').toLowerCase().includes(q) ||
           (s.rollNo || '').toLowerCase().includes(q) ||
@@ -1461,6 +1698,7 @@
       document.getElementById('selCourse').textContent = s.course || '-';
       document.getElementById('selBatch').textContent = s.batch || '-';
       document.getElementById('selFaculty').textContent = s.faculty || '-';
+      if (document.getElementById('selStartDate')) document.getElementById('selStartDate').textContent = s.startingDate ? fmtShortDate(s.startingDate) : '-';
       document.getElementById('selDuration').textContent = s.duration || '-';
 
       const refWrap = document.getElementById('selReferralWrap');
@@ -1522,7 +1760,7 @@
         const hasPaid = info.paid > 0;
         const hasInst = info.inst > 0;
         return `
-          <div class="month-box ${hasPaid ? 'paid' : ''}">
+          <div class="month-box ${hasPaid ? 'paid' : ''}" style="cursor:pointer;" title="Click to edit ${m} plan or paid" onclick="openInstallmentsModal('${m}')">
             <div class="m-name">${m}</div>
             <div class="m-amt">${hasPaid ? fmt(info.paid) : (hasInst ? 'Due: ' + fmt(info.inst) : '-')}</div>
             <div class="m-dt">${hasPaid && hasInst ? 'Plan: ' + fmt(info.inst) : ''}</div>
@@ -1532,6 +1770,31 @@
 
       updateLiveCalc();
       if (!skipListRedraw) renderStudentList();
+    }
+
+    function computeGstCalc(amount, mode) {
+      const amt = Math.max(0, Number(amount || 0));
+      const m = String(mode || 'EXCLUDED').toUpperCase();
+      if (amt <= 0) return { gstMode: m, feeExclGst: 0, gstAmount: 0 };
+      if (m === 'INCLUDED' || m === 'ADDED') {
+        const base = Math.round((amt / 1.18) * 100) / 100;
+        const gst = Math.round((amt - base) * 100) / 100;
+        return { gstMode: m, feeExclGst: base, gstAmount: gst };
+      }
+      return { gstMode: 'EXCLUDED', feeExclGst: amt, gstAmount: 0 };
+    }
+
+    function applyPlus18GstToPayment() {
+      const upi = Math.max(0, Number(document.getElementById('payUpi').value || 0));
+      const cash = Math.max(0, Number(document.getElementById('payCash').value || 0));
+      if (upi + cash <= 0) {
+        showToast('Enter base UPI or Cash amount first, then click + Add 18% GST', 'error');
+        return;
+      }
+      document.getElementById('payGstMode').value = 'INCLUDED';
+      if (upi > 0) document.getElementById('payUpi').value = Math.round(upi * 1.18);
+      if (cash > 0) document.getElementById('payCash').value = Math.round(cash * 1.18);
+      updateLiveCalc();
     }
 
     function setAmt(id, val) {
@@ -1546,6 +1809,15 @@
       const oldPaid = selectedStudent ? Number(selectedStudent.totalPaid || 0) : 0;
       const netFee = selectedStudent ? Math.max(0, Number(selectedStudent.totalFee || 0) - Number(selectedStudent.referral || 0)) : 0;
       const newPaid = oldPaid + adding;
+
+      const gstMode = document.getElementById('payGstMode') ? document.getElementById('payGstMode').value : 'EXCLUDED';
+      const g = computeGstCalc(adding, gstMode);
+      const gstLine = document.getElementById('calcGstLine');
+      if (gstLine) {
+        gstLine.innerHTML = gstMode === 'INCLUDED'
+          ? `Course Fee (Excl. GST): <strong>${fmtDec(g.feeExclGst)}</strong> &bull; GST (18%): <strong>${fmtDec(g.gstAmount)}</strong> &bull; Total Bill: <strong>${fmt(adding)}</strong>`
+          : `GST Excluded (Non-GST 0%): Course Fee <strong>${fmt(adding)}</strong> &bull; GST: <strong>₹0</strong>`;
+      }
 
       document.getElementById('calcAdding').textContent = fmt(adding);
       document.getElementById('calcNewTotal').textContent = fmt(newPaid);
@@ -1620,6 +1892,7 @@
       btn.textContent = 'Saving & Updating Sheet...';
 
       const nextDueDate = document.getElementById('payNextDueDate') ? document.getElementById('payNextDueDate').value : '';
+      const gstMode = document.getElementById('payGstMode') ? document.getElementById('payGstMode').value : 'EXCLUDED';
       try {
         const res = await callBackend('recordPayment', {
           rowIndex: selectedStudent.rowIndex,
@@ -1632,7 +1905,9 @@
           remarks: remarks,
           phone: phone,
           collectedBy: collectedBy,
-          nextDueDate: nextDueDate
+          nextDueDate: nextDueDate,
+          gstMode: gstMode,
+          gstRate: 18
         });
         document.getElementById('payUpi').value = 0;
         document.getElementById('payCash').value = 0;
@@ -1734,6 +2009,8 @@
         '------------------------',
         'UPI / Account: ' + fmt(p.upiAmount),
         'Cash: ' + fmt(p.cashAmount),
+        'Course Fee (Excl. GST): ' + fmtDec(p.feeExclGst !== undefined ? p.feeExclGst : p.amount),
+        'GST (' + (p.gstMode === 'INCLUDED' || p.gstMode === 'ADDED' ? '18% Included' : 'Excluded 0%') + '): ' + fmtDec(p.gstAmount || 0),
         '*Paid Today: ' + fmt(p.amount) + '*'
       ];
       if (p.newTotal !== undefined) lines.push('Total Paid So Far: ' + fmt(p.newTotal));
@@ -1946,7 +2223,28 @@
       ctx.font = '800 26px sans-serif';
       ctx.fillText(fmtDec(p.amount), tblX + tblW - 22, curY + 38);
 
-      curY += 74;
+      const gstCalc = computeGstCalc(p.amount, p.gstMode || 'EXCLUDED');
+      const baseExcl = p.feeExclGst !== undefined && p.feeExclGst !== '' ? Number(p.feeExclGst) : gstCalc.feeExclGst;
+      const gstAmtVal = p.gstAmount !== undefined && p.gstAmount !== '' ? Number(p.gstAmount) : gstCalc.gstAmount;
+      const isGstIncl = (p.gstMode === 'INCLUDED' || p.gstMode === 'ADDED' || gstAmtVal > 0);
+      curY += 64;
+      drawRoundRect(ctx, tblX, curY, tblW, 34, 8, '#eff6ff', '#bfdbfe');
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1e40af';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(isGstIncl ? 'TAX BREAKDOWN (GST 18% INCL.):' : 'TAX STATUS (GST EXCLUDED 0%):', tblX + 18, curY + 21);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(
+        isGstIncl
+          ? ('Course Fee: ' + fmtDec(baseExcl) + '  +  GST (18%): ' + fmtDec(gstAmtVal))
+          : ('Course Fee: ' + fmtDec(baseExcl) + '  |  GST: ₹0.00 (Non-GST)'),
+        tblX + tblW - 18,
+        curY + 21
+      );
+
+      curY += 44;
       drawRoundRect(ctx, tblX, curY, tblW, 44, 8, '#f8fafc', '#e2e8f0');
       ctx.textAlign = 'left';
       ctx.fillStyle = '#64748b';
@@ -1956,7 +2254,7 @@
       ctx.font = 'italic 600 15px sans-serif';
       ctx.fillText(numberToIndianWords(p.amount), tblX + 178, curY + 27);
 
-      curY += 68;
+      curY += 56;
       const boxW = (tblW - 28) / 3;
       const newPaidVal = p.newTotal !== undefined ? p.newTotal : p.amount;
       const netFee = Math.max(0, Number(p.totalFee || 0) - Number(p.referral || 0));
@@ -2129,31 +2427,132 @@
     }
 
     // ---------- TABLES ----------
+    let selectedHistView = 'ALL';
+
+    function setHistView(v) {
+      selectedHistView = v;
+      renderHistoryTable();
+    }
+
+    function onHistDateChanged() {
+      selectedHistView = 'DAY';
+      const dt = document.getElementById('histFilterDate').value;
+      if (dt) document.getElementById('histFilterMonth').value = dt.slice(0, 7);
+      renderHistoryTable();
+    }
+
+    function onHistMonthChanged() {
+      selectedHistView = 'MONTH';
+      renderHistoryTable();
+    }
+
     function renderHistoryTable() {
+      const todayIso = getIstTodayIso();
+      const dayEl = document.getElementById('histFilterDate');
+      const monthEl = document.getElementById('histFilterMonth');
+      const selDate = (dayEl && dayEl.value) ? dayEl.value : todayIso;
+      const selMonth = (monthEl && monthEl.value) ? monthEl.value : todayIso.slice(0, 7);
+      if (dayEl && !dayEl.value) dayEl.value = selDate;
+      if (monthEl && !monthEl.value) monthEl.value = selMonth;
+
+      const allPays = appData.recentPayments || [];
+      const dayList = allPays.filter(r => r.paidDate === selDate);
+      const monthList = allPays.filter(r => (r.paidDate || '').startsWith(selMonth));
+      const calcTotals = arr => arr.reduce((acc, r) => {
+        const g = computeGstCalc(r.amount, r.gstMode || 'EXCLUDED');
+        const ex = r.feeExclGst !== undefined && r.feeExclGst !== '' ? Number(r.feeExclGst) : g.feeExclGst;
+        const gs = r.gstAmount !== undefined && r.gstAmount !== '' ? Number(r.gstAmount) : g.gstAmount;
+        acc.total += Number(r.amount || 0);
+        acc.upi += Number(r.upiAmount || 0);
+        acc.cash += Number(r.cashAmount || 0);
+        acc.excl += ex;
+        acc.gst += gs;
+        acc.count += 1;
+        return acc;
+      }, { total: 0, upi: 0, cash: 0, excl: 0, gst: 0, count: 0 });
+
+      const dSum = (selDate === todayIso && appData.todaySummary && appData.todaySummary.count > dayList.length)
+        ? {
+            total: appData.todaySummary.total || 0,
+            upi: appData.todaySummary.upi || 0,
+            cash: appData.todaySummary.cash || 0,
+            excl: appData.todaySummary.feeExclGst || appData.todaySummary.total || 0,
+            gst: appData.todaySummary.gstAmount || 0,
+            count: appData.todaySummary.count || 0
+          }
+        : calcTotals(dayList);
+
+      const mSum = (selMonth === todayIso.slice(0, 7) && appData.monthSummary && appData.monthSummary.count > monthList.length)
+        ? {
+            total: appData.monthSummary.total || 0,
+            upi: appData.monthSummary.upi || 0,
+            cash: appData.monthSummary.cash || 0,
+            excl: appData.monthSummary.feeExclGst || appData.monthSummary.total || 0,
+            gst: appData.monthSummary.gstAmount || 0,
+            count: appData.monthSummary.count || 0
+          }
+        : calcTotals(monthList);
+
+      if (document.getElementById('lblDayTotal')) {
+        document.getElementById('lblDayTotal').textContent = (selDate === todayIso ? 'Today' : fmtShortDate(selDate)) + ' Total';
+        document.getElementById('kpiTodayTotal').textContent = fmt(dSum.total);
+        document.getElementById('kpiTodayUpi').textContent = fmt(dSum.upi);
+        document.getElementById('kpiTodayCash').textContent = fmt(dSum.cash);
+        document.getElementById('kpiTodayCount').textContent = dSum.count;
+        document.getElementById('kpiTodayGstSub').textContent = 'Excl. GST: ' + fmtDec(dSum.excl) + ' • GST: ' + fmtDec(dSum.gst);
+
+        document.getElementById('lblMonthTotal').textContent = 'Month (' + selMonth + ') Total';
+        document.getElementById('kpiMonthTotal').textContent = fmt(mSum.total);
+        document.getElementById('kpiMonthUpi').textContent = fmt(mSum.upi);
+        document.getElementById('kpiMonthCash').textContent = fmt(mSum.cash);
+        document.getElementById('kpiMonthCount').textContent = mSum.count;
+        document.getElementById('kpiMonthGstSub').textContent = 'Excl. GST: ' + fmtDec(mSum.excl) + ' • GST: ' + fmtDec(mSum.gst);
+      }
+
+      const vc = document.getElementById('histViewChips');
+      if (vc) {
+        vc.innerHTML = [
+          { k: 'DAY', lbl: 'Day (' + dayList.length + ')' },
+          { k: 'MONTH', lbl: 'Month (' + monthList.length + ')' },
+          { k: 'ALL', lbl: 'All Recent (' + allPays.length + ')' }
+        ].map(x => `<button class="chip ${selectedHistView === x.k ? 'active' : ''}" onclick="setHistView('${x.k}')">${x.lbl}</button>`).join('');
+      }
+
       const q = document.getElementById('histSearch').value.trim().toLowerCase();
-      const rows = appData.recentPayments.filter(r => {
+      const rows = allPays.filter(r => {
+        if (selectedHistView === 'DAY' && r.paidDate !== selDate) return false;
+        if (selectedHistView === 'MONTH' && !(r.paidDate || '').startsWith(selMonth)) return false;
         if (!q) return true;
         return (r.studentName || '').toLowerCase().includes(q) ||
           (r.rollNo || '').toLowerCase().includes(q) ||
           (r.department || '').toLowerCase().includes(q) ||
+          (r.batch || '').toLowerCase().includes(q) ||
           (r.collectedBy || '').toLowerCase().includes(q) ||
+          (r.gstMode || '').toLowerCase().includes(q) ||
           (r.paidDate || '').includes(q);
       });
-      window._visibleHistory = rows.slice(0, 100);
-      document.getElementById('historyBody').innerHTML = window._visibleHistory.map((r, idx) => `
-        <tr>
-          <td>${escapeHtml(r.paidDate)}</td>
-          <td><small>${escapeHtml(r.receiptNo || '-')}</small></td>
-          <td><strong>${escapeHtml(r.studentName)}</strong></td>
-          <td>${escapeHtml(r.rollNo || '-')}</td>
-          <td><span class="badge badge-course">${escapeHtml(r.department || '-')}</span></td>
-          <td>${r.upiAmount ? fmt(r.upiAmount) : '-'}</td>
-          <td>${r.cashAmount ? fmt(r.cashAmount) : '-'}</td>
-          <td><strong>${fmt(r.amount)}</strong></td>
-          <td>${escapeHtml(r.collectedBy || '-')}</td>
-          <td><button class="quick-btn" onclick="openReceiptByIdx(${idx})">WhatsApp Receipt</button></td>
-        </tr>
-      `).join('') || '<tr><td colspan="10" class="empty-state">No payments recorded yet.</td></tr>';
+      window._visibleHistory = rows.slice(0, 200);
+      document.getElementById('historyBody').innerHTML = window._visibleHistory.map((r, idx) => {
+        const g = computeGstCalc(r.amount, r.gstMode || 'EXCLUDED');
+        const ex = r.feeExclGst !== undefined && r.feeExclGst !== '' ? Number(r.feeExclGst) : g.feeExclGst;
+        const gs = r.gstAmount !== undefined && r.gstAmount !== '' ? Number(r.gstAmount) : g.gstAmount;
+        const isGst = (r.gstMode === 'INCLUDED' || r.gstMode === 'ADDED' || gs > 0);
+        return `
+          <tr>
+            <td>${escapeHtml(r.paidDate)}</td>
+            <td><small>${escapeHtml(r.receiptNo || '-')}</small></td>
+            <td><strong>${escapeHtml(r.studentName)}</strong></td>
+            <td>${escapeHtml(r.rollNo || '-')}</td>
+            <td><span class="badge badge-course">${escapeHtml(r.department || '-')}</span>${r.batch ? ' <small style="color:var(--muted);">' + escapeHtml(r.batch) + '</small>' : ''}</td>
+            <td>${fmtDec(ex)}</td>
+            <td>${isGst ? '<span class="badge badge-ok" style="font-size:10px;">' + fmtDec(gs) + '</span>' : '<small style="color:var(--muted);">Excl (₹0)</small>'}</td>
+            <td><small>${r.upiAmount ? ('UPI ' + fmt(r.upiAmount)) : ''}${r.upiAmount && r.cashAmount ? ' + ' : ''}${r.cashAmount ? ('Cash ' + fmt(r.cashAmount)) : ''}</small></td>
+            <td><strong>${fmt(r.amount)}</strong></td>
+            <td>${escapeHtml(r.collectedBy || '-')}</td>
+            <td><button class="quick-btn" onclick="openReceiptByIdx(${idx})">Receipt</button></td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="11" class="empty-state">No payments match this filter.</td></tr>';
     }
 
     function openReceiptByIdx(idx) {
@@ -2197,20 +2596,23 @@
 
     function renderAllStudentsTable() {
       const dFilter = document.getElementById('allDeptFilter').value;
-      const bFilter = document.getElementById('allBalFilter').value;
+      const batchEl = document.getElementById('allBatchFilter');
+      const bFilter = batchEl ? batchEl.value : 'ALL';
+      const balFilter = document.getElementById('allBalFilter').value;
       const q = document.getElementById('allStudentSearch').value.trim().toLowerCase();
 
       const filtered = appData.students.filter(s => {
         if (dFilter !== 'ALL' && s.department !== dFilter) return false;
-        if (bFilter === 'DUE' && s.balance <= 0) return false;
-        if (bFilter === 'PAID' && s.balance > 0) return false;
-        if (q && !(s.name || '').toLowerCase().includes(q) && !(s.rollNo || '').toLowerCase().includes(q) && !(s.batch || '').toLowerCase().includes(q)) return false;
+        if (bFilter !== 'ALL' && s.batch !== bFilter) return false;
+        if (balFilter === 'DUE' && s.balance <= 0) return false;
+        if (balFilter === 'PAID' && s.balance > 0) return false;
+        if (q && !(s.name || '').toLowerCase().includes(q) && !(s.rollNo || '').toLowerCase().includes(q) && !(s.batch || '').toLowerCase().includes(q) && !(s.course || '').toLowerCase().includes(q)) return false;
         return true;
       });
 
       document.getElementById('allStudentsBody').innerHTML = filtered.map(s => `
         <tr>
-          <td><strong>${escapeHtml(s.name)}</strong></td>
+          <td><strong>${escapeHtml(s.name)}</strong><div style="font-size:11px;color:var(--muted);">${escapeHtml(s.course || '')}</div></td>
           <td>${escapeHtml(s.rollNo || '-')}</td>
           <td><span class="badge badge-course">${escapeHtml(s.department)}</span> <small style="color:var(--muted);">${escapeHtml(s.batch || '')}</small></td>
           <td>${fmt(s.totalFee)}</td>
@@ -2220,7 +2622,9 @@
           <td>${statusBadge(s.status)}</td>
           <td style="white-space:nowrap;">
             <button class="quick-btn" onclick="jumpToCollect(${s.rowIndex})">Collect</button>
-            <button class="quick-btn" style="color:var(--red);border-color:#fecaca;" onclick="jumpToDc(${s.rowIndex})">Move to DC</button>
+            <button class="quick-btn" onclick="openEditStudentByRow(${s.rowIndex})">Edit</button>
+            <button class="quick-btn" style="background:#eff6ff;color:#1e40af;border-color:#bfdbfe;" onclick="openInstallmentsByRow(${s.rowIndex})">Inst</button>
+            <button class="quick-btn" style="color:var(--red);border-color:#fecaca;" onclick="jumpToDc(${s.rowIndex})">DC</button>
           </td>
         </tr>
       `).join('') || '<tr><td colspan="9" class="empty-state">No students match filter.</td></tr>';
@@ -2388,44 +2792,277 @@
       }
     }
 
-    function openEditStudentModal() {
-      if (!selectedStudent) return;
-      document.getElementById('editStuLabel').textContent = selectedStudent.name + ' (' + (selectedStudent.rollNo || selectedStudent.department) + ')';
-      document.getElementById('editStuFee').value = selectedStudent.totalFee || 0;
-      document.getElementById('editStuReferral').value = selectedStudent.referral || 0;
-      document.getElementById('editStuPhone').value = selectedStudent.phone || '';
-      document.getElementById('editStuStatus').value = selectedStudent.status || 'Ongoing';
-      document.getElementById('editStuCourse').value = selectedStudent.course || '';
-      document.getElementById('editStuBatch').value = selectedStudent.batch || '';
-      document.getElementById('editStuRemarks').value = selectedStudent.remarks || '';
+    let editingStudent = null;
+    let instEditStudent = null;
+
+    function populateSelectOrNew(selId, otherId, list, currentVal, newLabel) {
+      const sel = document.getElementById(selId);
+      const oth = document.getElementById(otherId);
+      if (!sel || !oth) return;
+      const cur = String(currentVal || '').trim();
+      const opts = list.slice();
+      if (cur && !opts.includes(cur)) opts.unshift(cur);
+      sel.innerHTML = `<option value="">-- Select --</option>` +
+        opts.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('') +
+        `<option value="__NEW__">${escapeHtml(newLabel || '+ Add New...')}</option>`;
+      if (cur && opts.includes(cur)) {
+        sel.value = cur;
+        oth.value = '';
+        oth.classList.add('hidden');
+      } else {
+        sel.value = '';
+        oth.value = '';
+        oth.classList.add('hidden');
+      }
+    }
+
+    function onSelectOrNewChange(selId, otherId) {
+      const sel = document.getElementById(selId);
+      const oth = document.getElementById(otherId);
+      if (!sel || !oth) return;
+      if (sel.value === '__NEW__') {
+        oth.classList.remove('hidden');
+        oth.focus();
+      } else {
+        oth.classList.add('hidden');
+      }
+    }
+
+    function getSelectOrNewVal(selId, otherId) {
+      const sel = document.getElementById(selId);
+      const oth = document.getElementById(otherId);
+      if (!sel) return '';
+      return sel.value === '__NEW__' ? (oth ? oth.value.trim() : '') : sel.value.trim();
+    }
+
+    function populateEditBatchAndCourse(keepCurBatch, keepCurCourse) {
+      const dept = document.getElementById('editStuDept').value || 'Data';
+      const curB = keepCurBatch !== undefined ? keepCurBatch : getSelectOrNewVal('editStuBatchSelect', 'editStuBatchOther');
+      const curC = keepCurCourse !== undefined ? keepCurCourse : getSelectOrNewVal('editStuCourseSelect', 'editStuCourseOther');
+      populateSelectOrNew('editStuBatchSelect', 'editStuBatchOther', getBatchesForDept(dept), curB, '+ Move to New Batch...');
+      populateSelectOrNew('editStuCourseSelect', 'editStuCourseOther', getCoursesForDept(dept), curC, '+ Other Course...');
+    }
+
+    function populateNewBatchAndCourse() {
+      const dept = document.getElementById('newStuDept').value || 'Data';
+      populateSelectOrNew('newStuBatchSelect', 'newStuBatchOther', getBatchesForDept(dept), '', '+ Create New Batch...');
+      populateSelectOrNew('newStuCourseSelect', 'newStuCourseOther', getCoursesForDept(dept), '', '+ Other Course...');
+    }
+
+    function openEditStudentByRow(rowIndex) {
+      const s = (appData.students || []).find(x => x.rowIndex === rowIndex);
+      if (s) openEditStudentModal(s);
+    }
+
+    function openEditStudentModal(stuArg) {
+      const s = stuArg || selectedStudent;
+      if (!s) return;
+      editingStudent = s;
+      document.getElementById('editStuLabel').textContent = s.name + ' (' + (s.rollNo || s.department) + ')';
+      document.getElementById('editStuName').value = s.name || '';
+      document.getElementById('editStuRoll').value = s.rollNo || '';
+      document.getElementById('editStuDept').value = s.department || 'Data';
+      populateEditBatchAndCourse(s.batch || '', s.course || '');
+      document.getElementById('editStuStartDate').value = s.startingDate || '';
+      document.getElementById('editStuFee').value = s.totalFee || 0;
+      document.getElementById('editStuReferral').value = s.referral || 0;
+      document.getElementById('editStuPhone').value = s.phone || '';
+      document.getElementById('editStuStatus').value = s.status || 'Ongoing';
+      document.getElementById('editStuFaculty').value = s.faculty || '';
+      document.getElementById('editStuDuration').value = s.duration || '';
+      const cleanRem = String(s.remarks || '')
+        .replace(/\s*\|\s*\[Due:[^\]]*\]/gi, '')
+        .replace(/\[Due:[^\]]*\]\s*\|\s*/gi, '')
+        .replace(/\[Due:[^\]]*\]/gi, '')
+        .trim();
+      document.getElementById('editStuRemarks').value = cleanRem;
       document.getElementById('editStudentModal').classList.remove('hidden');
     }
 
+    function openInstallmentsFromEditModal() {
+      const s = editingStudent || selectedStudent;
+      if (!s) return;
+      closeModal('editStudentModal');
+      openInstallmentsModal(null, s);
+    }
+
     async function submitEditStudent() {
-      if (!selectedStudent) return;
+      const s = editingStudent || selectedStudent;
+      if (!s) return;
+      const newName = document.getElementById('editStuName').value.trim();
+      if (!newName) {
+        showToast('Student name cannot be empty', 'error');
+        return;
+      }
       const btn = document.getElementById('saveEditStuBtn');
       btn.disabled = true;
+      btn.textContent = 'Saving & Syncing...';
       try {
         const res = await callBackend('updateStudentDetails', {
-          rowIndex: selectedStudent.rowIndex,
-          studentName: selectedStudent.name,
-          rollNo: selectedStudent.rollNo,
+          rowIndex: s.rowIndex,
+          prevName: s.name,
+          prevRollNo: s.rollNo,
+          studentName: newName,
+          rollNo: document.getElementById('editStuRoll').value.trim(),
+          department: document.getElementById('editStuDept').value,
+          batch: getSelectOrNewVal('editStuBatchSelect', 'editStuBatchOther'),
+          course: getSelectOrNewVal('editStuCourseSelect', 'editStuCourseOther'),
+          startingDate: document.getElementById('editStuStartDate').value,
+          faculty: document.getElementById('editStuFaculty').value.trim(),
+          duration: document.getElementById('editStuDuration').value.trim(),
           totalFee: document.getElementById('editStuFee').value,
           referral: document.getElementById('editStuReferral').value,
           phone: document.getElementById('editStuPhone').value.trim(),
           status: document.getElementById('editStuStatus').value.trim(),
-          course: document.getElementById('editStuCourse').value.trim(),
-          batch: document.getElementById('editStuBatch').value.trim(),
           remarks: document.getElementById('editStuRemarks').value.trim()
         });
         applyServerUpdate(res);
+        if (selectedStudent && res.updatedStudent && selectedStudent.rowIndex === res.updatedStudent.rowIndex) {
+          selectedStudent = res.updatedStudent;
+        }
         closeModal('editStudentModal');
         renderAll();
-        showToast('Updated student details!');
+        showToast('Updated ' + newName + ' in both sheets!');
       } catch (err) {
         showToast(err.message || 'Failed to update', 'error');
       } finally {
         btn.disabled = false;
+        btn.textContent = 'Save Student Changes';
+      }
+    }
+
+    function openInstallmentsByRow(rowIndex) {
+      const s = (appData.students || []).find(x => x.rowIndex === rowIndex);
+      if (s) openInstallmentsModal(null, s);
+    }
+
+    function openInstallmentsModal(focusMonth, stuArg) {
+      const s = stuArg || selectedStudent;
+      if (!s) return;
+      instEditStudent = s;
+      const net = Math.max(0, Number(s.totalFee || 0) - Number(s.referral || 0));
+      document.getElementById('instModalLabel').textContent = `${s.name} (${s.rollNo || s.department}) • Net Fee: ${fmt(net)}`;
+      const istToday = getIstTodayIso();
+      const calM = parseInt(istToday.slice(5, 7), 10) || 12;
+      const fyIdx = calM >= 4 ? calM - 4 : calM + 8;
+      document.getElementById('instSplitStartMonth').value = focusMonth || MONTHS_FY[fyIdx] || 'Jan';
+
+      renderInstallmentsModalRows(s.monthly || {}, focusMonth);
+      updateInstallmentsModalSummary();
+      document.getElementById('editInstallmentsModal').classList.remove('hidden');
+      if (focusMonth) {
+        const focusEl = document.getElementById('instPaid_' + focusMonth);
+        if (focusEl) setTimeout(() => { focusEl.focus(); focusEl.select(); }, 60);
+      }
+    }
+
+    function renderInstallmentsModalRows(mMap, focusMonth) {
+      document.getElementById('instMonthsBody').innerHTML = MONTHS_FY.map(m => {
+        const info = mMap[m] || { inst: 0, paid: 0 };
+        const instV = Number(info.inst || 0);
+        const paidV = Number(info.paid || 0);
+        const balV = Math.max(0, instV - paidV);
+        const hl = focusMonth === m ? 'background:#eff6ff;' : '';
+        return `
+          <tr style="${hl}">
+            <td><strong>${m}</strong></td>
+            <td><input type="number" id="instPlan_${m}" min="0" step="100" value="${instV}" style="padding:5px 8px;font-size:13px;" oninput="updateInstallmentsModalSummary()" /></td>
+            <td><input type="number" id="instPaid_${m}" min="0" step="100" value="${paidV}" style="padding:5px 8px;font-size:13px;" oninput="updateInstallmentsModalSummary()" /></td>
+            <td id="instRowBal_${m}" style="font-weight:700;color:${balV > 0 ? 'var(--red)' : 'var(--green)'};">${fmt(balV)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function updateInstallmentsModalSummary() {
+      const s = instEditStudent;
+      if (!s) return;
+      const net = Math.max(0, Number(s.totalFee || 0) - Number(s.referral || 0));
+      let oldMonthlyPaidSum = 0;
+      let newMonthlyPaidSum = 0;
+      MONTHS_FY.forEach(m => {
+        const prevM = (s.monthly && s.monthly[m]) ? Number(s.monthly[m].paid || 0) : 0;
+        oldMonthlyPaidSum += prevM;
+        const pVal = Math.max(0, Number((document.getElementById('instPlan_' + m) || {}).value || 0));
+        const dVal = Math.max(0, Number((document.getElementById('instPaid_' + m) || {}).value || 0));
+        newMonthlyPaidSum += dVal;
+        const bCell = document.getElementById('instRowBal_' + m);
+        if (bCell) {
+          const b = Math.max(0, pVal - dVal);
+          bCell.textContent = fmt(b);
+          bCell.style.color = b > 0 ? 'var(--red)' : 'var(--green)';
+        }
+      });
+      const totalPaidNow = Math.max(0, Number(s.totalPaid || 0) + (newMonthlyPaidSum - oldMonthlyPaidSum));
+      document.getElementById('instSumNet').textContent = fmt(net);
+      document.getElementById('instSumPaid').textContent = fmt(totalPaidNow);
+      document.getElementById('instSumBal').textContent = fmt(Math.max(0, net - totalPaidNow));
+    }
+
+    function reSplitRemainingInstallments() {
+      const s = instEditStudent;
+      if (!s) return;
+      const monthsCnt = Math.max(1, Math.min(12, Number(document.getElementById('instSplitMonths').value || 6)));
+      const startM = document.getElementById('instSplitStartMonth').value || 'Jan';
+      const net = Math.max(0, Number(s.totalFee || 0) - Number(s.referral || 0));
+
+      let oldMonthlyPaidSum = 0;
+      let curMonthlyPaidSum = 0;
+      const paidByM = {};
+      MONTHS_FY.forEach(m => {
+        oldMonthlyPaidSum += (s.monthly && s.monthly[m]) ? Number(s.monthly[m].paid || 0) : 0;
+        const dVal = Math.max(0, Number((document.getElementById('instPaid_' + m) || {}).value || 0));
+        paidByM[m] = dVal;
+        curMonthlyPaidSum += dVal;
+      });
+      const totalPaidNow = Math.max(0, Number(s.totalPaid || 0) + (curMonthlyPaidSum - oldMonthlyPaidSum));
+      const remBalance = Math.max(0, net - totalPaidNow);
+      const splitSchedule = buildMonthlySchedule(remBalance, monthsCnt, startM);
+
+      MONTHS_FY.forEach(m => {
+        const planInput = document.getElementById('instPlan_' + m);
+        if (planInput) {
+          planInput.value = (paidByM[m] || 0) + (splitSchedule[m] || 0);
+        }
+      });
+      updateInstallmentsModalSummary();
+      showToast('Re-split remaining ' + fmt(remBalance) + ' across ' + monthsCnt + ' months (' + startM + ' onwards)!');
+    }
+
+    async function submitInstallmentsEdit() {
+      const s = instEditStudent;
+      if (!s) return;
+      const monthly = {};
+      MONTHS_FY.forEach(m => {
+        const instV = Math.max(0, Number((document.getElementById('instPlan_' + m) || {}).value || 0));
+        const paidV = Math.max(0, Number((document.getElementById('instPaid_' + m) || {}).value || 0));
+        if (instV > 0 || paidV > 0) {
+          monthly[m] = { inst: instV, paid: paidV };
+        }
+      });
+
+      const btn = document.getElementById('saveInstBtn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      try {
+        const res = await callBackend('updateStudentInstallments', {
+          rowIndex: s.rowIndex,
+          studentName: s.name,
+          rollNo: s.rollNo,
+          monthly: monthly
+        });
+        applyServerUpdate(res);
+        if (selectedStudent && res.updatedStudent && selectedStudent.rowIndex === res.updatedStudent.rowIndex) {
+          selectedStudent = res.updatedStudent;
+        }
+        closeModal('editInstallmentsModal');
+        renderAll();
+        showToast('Updated installment schedule & monthly paid amounts!');
+      } catch (err) {
+        showToast(err.message || 'Failed to update installments', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Installments & Months';
       }
     }
 
@@ -2433,6 +3070,10 @@
 
     function openAddStudentModal() {
       const istToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const admEl = document.getElementById('newStuAdmissionDate');
+      if (admEl) admEl.value = istToday;
+      populateNewBatchAndCourse();
+
       const calM = parseInt(istToday.slice(5, 7), 10) || 12;
       const curFyIdx = calM >= 4 ? calM - 4 : calM + 8;
       const nextFyIdx = (curFyIdx + 1) % 12;
@@ -2561,19 +3202,22 @@
       const studentName = document.getElementById('newStuName').value.trim();
       const rollNo = document.getElementById('newStuRoll').value.trim();
       const department = document.getElementById('newStuDept').value;
-      const batch = document.getElementById('newStuBatch').value.trim();
-      const course = document.getElementById('newStuCourse').value.trim();
+      const batch = getSelectOrNewVal('newStuBatchSelect', 'newStuBatchOther');
+      const course = getSelectOrNewVal('newStuCourseSelect', 'newStuCourseOther');
+      const faculty = document.getElementById('newStuFaculty') ? document.getElementById('newStuFaculty').value.trim() : '';
       const totalFee = Math.max(0, Number(document.getElementById('newStuFee').value || 0));
       const phone = document.getElementById('newStuPhone').value.trim();
       const plan = document.getElementById('newStuPlanType').value;
+      const istToday = getIstTodayIso();
+      const admissionDate = (document.getElementById('newStuAdmissionDate') && document.getElementById('newStuAdmissionDate').value) || istToday;
+      const gstMode = document.getElementById('newStuGstMode') ? document.getElementById('newStuGstMode').value : 'EXCLUDED';
 
       if (!studentName) {
         showToast('Enter student name', 'error');
         return;
       }
 
-      const istToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-      const calM = parseInt(istToday.slice(5, 7), 10) || 12;
+      const calM = parseInt(admissionDate.slice(5, 7), 10) || 12;
       const todayFyMonth = MONTHS_FY[calM >= 4 ? calM - 4 : calM + 8] || 'Dec';
 
       let referral = 0;
@@ -2639,14 +3283,17 @@
       btn.textContent = 'Adding & Syncing...';
       try {
         const res = await callBackend('addStudent', {
-          studentName, rollNo, department, batch, course, totalFee, phone,
+          studentName, rollNo, department, batch, course, faculty, totalFee, phone,
+          startingDate: admissionDate,
           paymentPlan: plan,
           referral,
           initialUpi,
           initialCash,
           initialAlreadyPaid,
           initialMonth: todayFyMonth,
-          paidDate: istToday,
+          paidDate: admissionDate,
+          gstMode,
+          gstRate: 18,
           collectedBy,
           assignedCollector: assignedCollector || collectedBy,
           initialDueDate,
@@ -2656,8 +3303,9 @@
         });
         document.getElementById('newStuName').value = '';
         document.getElementById('newStuRoll').value = '';
-        document.getElementById('newStuBatch').value = '';
-        document.getElementById('newStuCourse').value = '';
+        if (document.getElementById('newStuBatchOther')) document.getElementById('newStuBatchOther').value = '';
+        if (document.getElementById('newStuCourseOther')) document.getElementById('newStuCourseOther').value = '';
+        if (document.getElementById('newStuFaculty')) document.getElementById('newStuFaculty').value = '';
         document.getElementById('newStuPhone').value = '';
         document.getElementById('newStuDiscount').value = '0';
         newStuLastDiscPct = 0;
