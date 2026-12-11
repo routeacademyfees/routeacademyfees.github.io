@@ -1525,6 +1525,16 @@
       } catch (e) { return null; }
     }
 
+    function adjustSummaryDelta_(sumObj, rec, sign) {
+      if (!sumObj || !rec) return;
+      sumObj.total = Math.max(0, Number(sumObj.total || 0) + sign * Number(rec.amount || 0));
+      sumObj.upi = Math.max(0, Number(sumObj.upi || 0) + sign * Number(rec.upiAmount || 0));
+      sumObj.cash = Math.max(0, Number(sumObj.cash || 0) + sign * Number(rec.cashAmount || 0));
+      sumObj.feeExclGst = Math.max(0, Number(sumObj.feeExclGst || 0) + sign * Number(rec.feeExclGst || 0));
+      sumObj.gstAmount = Math.max(0, Number(sumObj.gstAmount || 0) + sign * Number(rec.gstAmount || 0));
+      sumObj.count = Math.max(0, Number(sumObj.count || 0) + sign);
+    }
+
     function applyServerUpdate(res) {
       if (res.data) {
         appData = res.data;
@@ -1537,15 +1547,32 @@
         if (res.newStudent) {
           appData.students.push(res.newStudent);
         }
+        const todayKey = res.todayIso || appData.todayIso || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        const monthKey = todayKey.slice(0, 7);
+        if (!Array.isArray(appData.recentPayments)) appData.recentPayments = [];
+
         if (res.newPayment) {
           appData.recentPayments.unshift(res.newPayment);
           if (appData.recentPayments.length > 500) appData.recentPayments.length = 500;
-          const todayKey = res.todayIso || appData.todayIso;
-          if (res.newPayment.paidDate === todayKey) {
-            appData.todaySummary.total = Number(appData.todaySummary.total || 0) + Number(res.newPayment.amount || 0);
-            appData.todaySummary.upi = Number(appData.todaySummary.upi || 0) + Number(res.newPayment.upiAmount || 0);
-            appData.todaySummary.cash = Number(appData.todaySummary.cash || 0) + Number(res.newPayment.cashAmount || 0);
-            appData.todaySummary.count = Number(appData.todaySummary.count || 0) + 1;
+          if (res.newPayment.paidDate === todayKey) adjustSummaryDelta_(appData.todaySummary, res.newPayment, 1);
+          if (res.newPayment.paidDate && res.newPayment.paidDate.indexOf(monthKey) === 0) adjustSummaryDelta_(appData.monthSummary, res.newPayment, 1);
+        }
+        if (res.updatedPayment) {
+          const up = res.updatedPayment;
+          const pIdx = appData.recentPayments.findIndex(p =>
+            (up.historyRowIndex && p.historyRowIndex === up.historyRowIndex) ||
+            (p.receiptNo === up.receiptNo && p.studentName === up.studentName)
+          );
+          const oldRec = pIdx >= 0 ? appData.recentPayments[pIdx] : null;
+          if (oldRec && oldRec.status !== 'Cancelled') {
+            if (oldRec.paidDate === todayKey) adjustSummaryDelta_(appData.todaySummary, oldRec, -1);
+            if (oldRec.paidDate && oldRec.paidDate.indexOf(monthKey) === 0) adjustSummaryDelta_(appData.monthSummary, oldRec, -1);
+          }
+          if (pIdx >= 0) appData.recentPayments[pIdx] = up;
+          else appData.recentPayments.unshift(up);
+          if (up.status !== 'Cancelled') {
+            if (up.paidDate === todayKey) adjustSummaryDelta_(appData.todaySummary, up, 1);
+            if (up.paidDate && up.paidDate.indexOf(monthKey) === 0) adjustSummaryDelta_(appData.monthSummary, up, 1);
           }
         }
       }
@@ -1598,6 +1625,7 @@
         if (cached && Array.isArray(cached.students) && cached.students.length > 0) {
           appData = cached;
           renderAll();
+          prewarmReceiptAssets_();
         }
       }
 
@@ -1611,6 +1639,7 @@
           syncFyMonthFromDate();
         }
         renderAll();
+        prewarmReceiptAssets_();
         maybeShowBrowserDueAlert();
       } catch (err) {
         if (err && err.message === 'PIN_REQUIRED') return;
@@ -2027,20 +2056,25 @@
     let lastReceiptDataUrl = '';
     let cachedLogoImg = null;
     let cachedSealCanvas = null;
+    let logoLoadPromise = null;
+    let sealLoadPromise = null;
 
     function loadLogoImage() {
-      return new Promise(resolve => {
-        if (cachedLogoImg && cachedLogoImg.complete) return resolve(cachedLogoImg);
+      if (cachedLogoImg && cachedLogoImg.complete) return Promise.resolve(cachedLogoImg);
+      if (logoLoadPromise) return logoLoadPromise;
+      logoLoadPromise = new Promise(resolve => {
         const img = new Image();
         img.onload = () => { cachedLogoImg = img; resolve(img); };
-        img.onerror = () => resolve(null);
+        img.onerror = () => { logoLoadPromise = null; resolve(null); };
         img.src = LOGO_DATA_URI;
       });
+      return logoLoadPromise;
     }
 
     function loadSealCanvas() {
-      return new Promise(resolve => {
-        if (cachedSealCanvas) return resolve(cachedSealCanvas);
+      if (cachedSealCanvas) return Promise.resolve(cachedSealCanvas);
+      if (sealLoadPromise) return sealLoadPromise;
+      sealLoadPromise = new Promise(resolve => {
         const img = new Image();
         img.onload = () => {
           const c = document.createElement('canvas');
@@ -2079,9 +2113,17 @@
             resolve(c);
           }
         };
-        img.onerror = () => resolve(null);
+        img.onerror = () => { sealLoadPromise = null; resolve(null); };
         img.src = SEAL_DATA_URI;
       });
+      return sealLoadPromise;
+    }
+
+    function prewarmReceiptAssets_() {
+      setTimeout(() => {
+        loadLogoImage();
+        loadSealCanvas();
+      }, 40);
     }
 
     function getReceiptRef(p) {
@@ -2163,6 +2205,8 @@
     }
 
     async function renderReceiptCanvas(p) {
+      const logoPromise = loadLogoImage();
+      const sealPromise = loadSealCanvas();
       const canvas = document.getElementById('receiptCanvas');
       const ctx = canvas.getContext('2d');
       const W = canvas.width;
@@ -2179,7 +2223,7 @@
       ctx.lineWidth = 3;
       ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
 
-      const logo = await loadLogoImage();
+      const logo = await logoPromise;
       if (logo) {
         ctx.save();
         ctx.globalAlpha = 0.045;
@@ -2409,7 +2453,7 @@
         ctx.fillText('Received with thanks towards course fee.', 52, remY);
       }
 
-      const sealCanvas = await loadSealCanvas();
+      const sealCanvas = await sealPromise;
       if (sealCanvas) {
         ctx.save();
         ctx.globalAlpha = 0.92;
@@ -2450,7 +2494,18 @@
 
       lastReceiptDataUrl = canvas.toDataURL('image/png');
       document.getElementById('receiptPreviewImg').src = lastReceiptDataUrl;
+      lastReceiptBlob = null;
+      canvas.toBlob(b => {
+        if (lastReceipt === p) lastReceiptBlob = b;
+      }, 'image/png');
+    }
+
+    async function ensureReceiptBlob() {
+      if (lastReceiptBlob) return lastReceiptBlob;
+      const canvas = document.getElementById('receiptCanvas');
+      if (!canvas) return null;
       lastReceiptBlob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+      return lastReceiptBlob;
     }
 
     async function openReceiptModal(p) {
@@ -2463,9 +2518,10 @@
     }
 
     async function copyReceiptImageToClipboard() {
-      if (!lastReceiptBlob || !navigator.clipboard || typeof ClipboardItem === 'undefined') return false;
+      const blob = await ensureReceiptBlob();
+      if (!blob || !navigator.clipboard || typeof ClipboardItem === 'undefined') return false;
       try {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': lastReceiptBlob })]);
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         return true;
       } catch (e) { return false; }
     }
@@ -2477,15 +2533,18 @@
         showToast('Please enter student WhatsApp number first', 'error');
         return;
       }
-      if (mode === 'app' && lastReceiptBlob && navigator.share && navigator.canShare) {
-        try {
-          const file = new File([lastReceiptBlob], getReceiptRef(lastReceipt) + '.png', { type: 'image/png' });
-          if (navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: ACADEMY_INFO.name + ' Fee Receipt' });
-            return;
+      if (mode === 'app' && navigator.share && navigator.canShare) {
+        const blob = await ensureReceiptBlob();
+        if (blob) {
+          try {
+            const file = new File([blob], getReceiptRef(lastReceipt) + '.png', { type: 'image/png' });
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: ACADEMY_INFO.name + ' Fee Receipt' });
+              return;
+            }
+          } catch (e) {
+            if (e && e.name === 'AbortError') return;
           }
-        } catch (e) {
-          if (e && e.name === 'AbortError') return;
         }
       }
       const copiedImg = await copyReceiptImageToClipboard();
