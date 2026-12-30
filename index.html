@@ -764,6 +764,7 @@
             </select>
             <button type="button" class="quick-btn" onclick="copyCollectorStatement()">Copy Statement</button>
             <button type="button" class="quick-btn" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;" onclick="downloadCollectorCsv()">Download CSV</button>
+            <button type="button" class="quick-btn" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;" onclick="downloadCollectorPdf()">Download PDF</button>
             <button type="button" class="quick-btn" onclick="printCollectorStatement()">Print Statement</button>
           </div>
         </div>
@@ -799,6 +800,7 @@
             <input type="month" id="histFilterMonth" style="width:auto;padding:6px 8px;font-size:12px;" onchange="onHistMonthChanged()" />
             <input type="text" id="histSearch" style="width:200px;padding:7px 10px;font-size:12px;" placeholder="Name, roll, collector, GST..." oninput="renderHistoryTable()" />
             <button type="button" class="quick-btn" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;" onclick="downloadFilteredReceiptsCsv()">Download CSV</button>
+            <button type="button" class="quick-btn" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;" onclick="downloadFilteredReceiptsPdf()">Download PDF</button>
           </div>
         </div>
         <div class="table-wrap">
@@ -831,8 +833,8 @@
 
       <div class="card">
         <div class="card-title">
-          <span>Active Students Directory</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <span>Active Students Directory <small id="allStuCountBadge" style="font-size:12px;font-weight:600;color:var(--muted);"></small></span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <select id="allDeptFilter" style="width:auto;" onchange="refreshAllBatchDropdown();renderAllStudentsTable()">
               <option value="ALL">All Departments</option>
               <option value="Accounts">Accounts</option>
@@ -845,9 +847,13 @@
             <select id="allBalFilter" style="width:auto;" onchange="renderAllStudentsTable()">
               <option value="ALL">All Balances</option>
               <option value="DUE">Balance Due (&gt; ₹0)</option>
+              <option value="GT25K">Balance &gt; ₹25,000</option>
+              <option value="GT50K">Balance &gt; ₹50,000</option>
               <option value="PAID">Fully Paid (₹0)</option>
             </select>
             <input type="text" id="allStudentSearch" style="width:200px;" placeholder="Search name, roll no, batch..." oninput="renderAllStudentsTable()" />
+            <button type="button" class="quick-btn" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;" onclick="downloadStudentsCsv()">Download CSV</button>
+            <button type="button" class="quick-btn" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;" onclick="downloadStudentsPdf()">Download PDF</button>
           </div>
         </div>
         <div class="table-wrap">
@@ -951,8 +957,9 @@
         <button class="btn btn-green" style="flex:1;background:#0d9488;" onclick="sendWhatsAppNow('app')">Share Image (Mobile)</button>
       </div>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+        <button class="btn btn-secondary" style="flex:1;" onclick="downloadReceiptPdf()">Download PDF</button>
         <button class="btn btn-secondary" style="flex:1;" onclick="downloadReceiptImage('jpg')">Download JPG</button>
-        <button class="btn btn-secondary" style="flex:1;" onclick="printReceipt()">Print / PDF</button>
+        <button class="btn btn-secondary" style="flex:1;" onclick="printReceipt()">Print</button>
         <button class="btn btn-secondary" style="flex:1;" onclick="copyReceiptText()">Copy Text</button>
         <button class="btn btn-secondary" style="flex:1;" onclick="closeModal('receiptModal')">Close</button>
       </div>
@@ -2826,6 +2833,169 @@
       window.open(url, '_blank');
     }
 
+    function canvasesToPdfBlob_(canvases, pageWpt, pageHpt) {
+      const enc = new TextEncoder();
+      const chunks = [];
+      let offset = 0;
+      const pushStr = s => { const b = enc.encode(s); chunks.push(b); offset += b.length; };
+      const pushBytes = b => { chunks.push(b); offset += b.length; };
+
+      pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+      const offsets = [0];
+      const objCount = 2 + canvases.length * 3;
+      const kids = [];
+      for (let i = 0; i < canvases.length; i++) kids.push((3 + i * 3 + 2) + ' 0 R');
+
+      offsets[1] = offset;
+      pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+      offsets[2] = offset;
+      pushStr('2 0 obj\n<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + canvases.length + ' >>\nendobj\n');
+
+      for (let i = 0; i < canvases.length; i++) {
+        const cv = canvases[i];
+        const b64 = cv.toDataURL('image/jpeg', 0.92).split(',')[1];
+        const bin = atob(b64);
+        const jpg = new Uint8Array(bin.length);
+        for (let k = 0; k < bin.length; k++) jpg[k] = bin.charCodeAt(k);
+
+        const imgId = 3 + i * 3;
+        const cntId = imgId + 1;
+        const pgId = imgId + 2;
+
+        offsets[imgId] = offset;
+        pushStr(imgId + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + cv.width + ' /Height ' + cv.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n');
+        pushBytes(jpg);
+        pushStr('\nendstream\nendobj\n');
+
+        const fitScale = Math.min(pageWpt / cv.width, pageHpt / cv.height);
+        const drawW = (cv.width * fitScale).toFixed(2);
+        const drawH = (cv.height * fitScale).toFixed(2);
+        const offX = ((pageWpt - cv.width * fitScale) / 2).toFixed(2);
+        const offY = ((pageHpt - cv.height * fitScale) / 2).toFixed(2);
+        const streamBody = 'q ' + drawW + ' 0 0 ' + drawH + ' ' + offX + ' ' + offY + ' cm /Im0 Do Q';
+
+        offsets[cntId] = offset;
+        pushStr(cntId + ' 0 obj\n<< /Length ' + streamBody.length + ' >>\nstream\n' + streamBody + '\nendstream\nendobj\n');
+
+        offsets[pgId] = offset;
+        pushStr(pgId + ' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pageWpt + ' ' + pageHpt + '] /Resources << /XObject << /Im0 ' + imgId + ' 0 R >> >> /Contents ' + cntId + ' 0 R >>\nendobj\n');
+      }
+
+      const xrefStart = offset;
+      pushStr('xref\n0 ' + (objCount + 1) + '\n0000000000 65535 f \n');
+      for (let j = 1; j <= objCount; j++) {
+        pushStr(String(offsets[j]).padStart(10, '0') + ' 00000 n \n');
+      }
+      pushStr('trailer\n<< /Size ' + (objCount + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefStart + '\n%%EOF');
+      return new Blob(chunks, { type: 'application/pdf' });
+    }
+
+    function triggerBlobDownload_(filename, blob) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    function exportTableReportPdf_({ filename, title, subtitle, headers, colWeights, rightCols, rows, footerRow }) {
+      const W = 1684, H = 1190, M = 54, innerW = W - M * 2;
+      const sumW = colWeights.reduce((a, b) => a + b, 0);
+      const colWidths = colWeights.map(w => (w / sumW) * innerW);
+      const rightSet = new Set(rightCols || []);
+      const rowH = 34, hdrH = 36;
+      const pages = [];
+
+      const startPage = pageNum => {
+        const cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#051650';
+        ctx.fillRect(0, 0, W, 12);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#051650';
+        ctx.font = 'bold 26px sans-serif';
+        ctx.fillText('ROUTE UPSKILL ACADEMY — ' + title, M, 56);
+        ctx.fillStyle = '#475569';
+        ctx.font = '16px sans-serif';
+        ctx.fillText(subtitle, M, 84);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText('Page ' + pageNum, W - M, 56);
+        ctx.strokeStyle = '#051650';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(M, 100); ctx.lineTo(W - M, 100); ctx.stroke();
+
+        let y = 116;
+        ctx.fillStyle = '#051650';
+        ctx.fillRect(M, y, innerW, hdrH);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px sans-serif';
+        let cx = M;
+        headers.forEach((h, i) => {
+          const cw = colWidths[i];
+          ctx.textAlign = rightSet.has(i) ? 'right' : 'left';
+          ctx.fillText(String(h).toUpperCase(), rightSet.has(i) ? (cx + cw - 8) : (cx + 8), y + 23);
+          cx += cw;
+        });
+        return { cv, ctx, y: y + hdrH };
+      };
+
+      const drawRow = (p, row, fillBg, textColor, isBold) => {
+        const ctx = p.ctx;
+        if (fillBg) { ctx.fillStyle = fillBg; ctx.fillRect(M, p.y, innerW, rowH); }
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(M, p.y + rowH); ctx.lineTo(W - M, p.y + rowH); ctx.stroke();
+        ctx.fillStyle = textColor || '#0f172a';
+        ctx.font = (isBold ? 'bold ' : '') + '13.5px sans-serif';
+        let cx = M;
+        row.forEach((val, i) => {
+          const cw = colWidths[i];
+          let txt = String(val == null ? '' : val);
+          while (txt.length > 3 && ctx.measureText(txt).width > cw - 16) txt = txt.slice(0, -4) + '...';
+          ctx.textAlign = rightSet.has(i) ? 'right' : 'left';
+          ctx.fillText(txt, rightSet.has(i) ? (cx + cw - 8) : (cx + 8), p.y + 22);
+          cx += cw;
+        });
+        p.y += rowH;
+      };
+
+      let cur = startPage(1);
+      pages.push(cur);
+      rows.forEach((r, idx) => {
+        if (cur.y + rowH > H - 48) {
+          cur = startPage(pages.length + 1);
+          pages.push(cur);
+        }
+        drawRow(cur, r, idx % 2 === 1 ? '#f8fafc' : null, '#0f172a', false);
+      });
+      if (footerRow) {
+        if (cur.y + rowH > H - 48) {
+          cur = startPage(pages.length + 1);
+          pages.push(cur);
+        }
+        drawRow(cur, footerRow, '#0f172a', '#ffffff', true);
+      }
+
+      const blob = canvasesToPdfBlob_(pages.map(p => p.cv), 841.89, 595.28);
+      triggerBlobDownload_(filename, blob);
+    }
+
+    function downloadReceiptPdf() {
+      if (!lastReceipt) return;
+      const cv = document.getElementById('receiptCanvas');
+      if (!cv) return;
+      const blob = canvasesToPdfBlob_([cv], 595.28, 841.89);
+      triggerBlobDownload_(getReceiptRef(lastReceipt) + '.pdf', blob);
+      showToast('Receipt PDF downloaded!');
+    }
+
     function downloadReceiptImage(format = 'png') {
       if (!lastReceipt) return;
       const canvas = document.getElementById('receiptCanvas');
@@ -2993,6 +3163,88 @@
       const monthVal = (document.getElementById('histFilterMonth') || {}).value || 'log';
       triggerCsvDownload_('fee-receipts-' + monthVal + '.csv', rows);
       showToast('Downloaded ' + list.length + ' receipt(s) CSV!');
+    }
+
+    function downloadCollectorPdf(specificColKey) {
+      if (!lastCollectorStats || lastCollectorStats.length === 0) {
+        showToast('No collector records for this period', 'error');
+        return;
+      }
+      const cf = document.getElementById('histCollectorFilter');
+      const targetKey = specificColKey || (cf ? cf.value : 'ALL') || 'ALL';
+      if (targetKey === 'ALL') {
+        const grand = lastCollectorStats.reduce((s, x) => s + x.total, 0);
+        const grandUpi = lastCollectorStats.reduce((s, x) => s + x.upi, 0);
+        const grandCash = lastCollectorStats.reduce((s, x) => s + x.cash, 0);
+        const grandCnt = lastCollectorStats.reduce((s, x) => s + x.count, 0);
+        const rows = lastCollectorStats.map((c, idx) => [
+          '#' + (idx + 1), c.label, c.count, fmt(c.upi), fmt(c.cash), fmt(c.total),
+          (grand > 0 ? ((c.total / grand) * 100).toFixed(1) + '%' : '0.0%')
+        ]);
+        const slug = lastCollectorPeriodLabel.replace(/[^A-Za-z0-9_-]+/g, '-').toLowerCase();
+        exportTableReportPdf_({
+          filename: 'collector-statement-' + slug + '.pdf',
+          title: 'COLLECTOR COLLECTION STATEMENT',
+          subtitle: 'Period: ' + lastCollectorPeriodLabel + ' • Ranked Highest to Lowest',
+          headers: ['Rank', 'Collector', 'Receipts', 'UPI / Bank', 'Cash', 'Total Collected', 'Share'],
+          colWeights: [1, 3.2, 1.2, 2, 2, 2.2, 1.2],
+          rightCols: [2, 3, 4, 5, 6],
+          rows: rows,
+          footerRow: ['', 'GRAND TOTAL (' + lastCollectorStats.length + ')', grandCnt, fmt(grandUpi), fmt(grandCash), fmt(grand), '100%']
+        });
+        showToast('Collector statement PDF downloaded!');
+        return;
+      }
+      const stat = lastCollectorStats.find(c => c.key === targetKey);
+      const recs = getCollectorPeriodRecords_(targetKey);
+      const colLabel = stat ? stat.label : targetKey;
+      const totAmt = recs.reduce((s, r) => s + Number(r.amount || 0), 0);
+      const totUpi = recs.reduce((s, r) => s + Number(r.upiAmount || 0), 0);
+      const totCash = recs.reduce((s, r) => s + Number(r.cashAmount || 0), 0);
+      const rows = recs.map((r, i) => [
+        i + 1, r.paidDate || '', r.receiptNo || '', r.studentName || '', r.rollNo || '',
+        r.department || '', fmt(r.upiAmount || 0), fmt(r.cashAmount || 0), fmt(r.amount || 0)
+      ]);
+      const slug = (colLabel + '-' + lastCollectorPeriodLabel).replace(/[^A-Za-z0-9_-]+/g, '-').toLowerCase();
+      exportTableReportPdf_({
+        filename: 'collector-' + slug + '.pdf',
+        title: 'COLLECTOR REPORT — ' + colLabel.toUpperCase(),
+        subtitle: 'Period: ' + lastCollectorPeriodLabel + ' • ' + recs.length + ' Receipts',
+        headers: ['#', 'Date', 'Receipt No', 'Student', 'Roll No', 'Dept', 'UPI', 'Cash', 'Total'],
+        colWeights: [0.7, 1.4, 2.5, 2.6, 1.6, 1.3, 1.5, 1.5, 1.6],
+        rightCols: [0, 6, 7, 8],
+        rows: rows,
+        footerRow: ['', '', 'TOTAL', colLabel, recs.length + ' rcpts', '', fmt(totUpi), fmt(totCash), fmt(totAmt)]
+      });
+      showToast('Downloaded ' + colLabel + ' PDF report!');
+    }
+
+    function downloadFilteredReceiptsPdf() {
+      const list = window._filteredHistoryRows || window._visibleHistory || [];
+      if (!list.length) {
+        showToast('No receipts match the current filter', 'error');
+        return;
+      }
+      const activeList = list.filter(r => String(r.status || 'Active').toLowerCase() !== 'cancelled');
+      const totAmt = activeList.reduce((s, r) => s + Number(r.amount || 0), 0);
+      const totUpi = activeList.reduce((s, r) => s + Number(r.upiAmount || 0), 0);
+      const totCash = activeList.reduce((s, r) => s + Number(r.cashAmount || 0), 0);
+      const rows = list.map((r, i) => [
+        i + 1, r.paidDate || '', r.receiptNo || '', r.studentName || '', r.rollNo || '',
+        r.collectedBy || '-', fmt(r.upiAmount || 0), fmt(r.cashAmount || 0), fmt(r.amount || 0), r.status || 'Active'
+      ]);
+      const monthVal = (document.getElementById('histFilterMonth') || {}).value || 'log';
+      exportTableReportPdf_({
+        filename: 'fee-receipts-' + monthVal + '.pdf',
+        title: 'PAYMENT RECEIPTS LOG',
+        subtitle: 'Filter: ' + selectedHistView + ' • Total Matching: ' + list.length + ' receipts',
+        headers: ['#', 'Date', 'Receipt No', 'Student', 'Roll No', 'Collector', 'UPI', 'Cash', 'Total', 'Status'],
+        colWeights: [0.6, 1.3, 2.3, 2.4, 1.5, 1.5, 1.4, 1.4, 1.5, 1.2],
+        rightCols: [0, 6, 7, 8],
+        rows: rows,
+        footerRow: ['', '', 'ACTIVE TOTAL', '', '', activeList.length + ' active', fmt(totUpi), fmt(totCash), fmt(totAmt), '']
+      });
+      showToast('Downloaded ' + list.length + ' receipt(s) PDF!');
     }
 
     function printCollectorStatement() {
@@ -3197,6 +3449,7 @@
               <td style="white-space:nowrap;">
                 <button type="button" class="quick-btn" onclick="filterHistoryByCollector('${isSelected ? 'ALL' : escapeHtml(c.key)}')">${isSelected ? 'Show All' : 'View Receipts'}</button>
                 <button type="button" class="quick-btn" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;" onclick="downloadCollectorCsv('${escapeHtml(c.key)}')">CSV</button>
+                <button type="button" class="quick-btn" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;" onclick="downloadCollectorPdf('${escapeHtml(c.key)}')">PDF</button>
               </td>
             </tr>
           `;
@@ -3424,7 +3677,7 @@
       document.getElementById('deptKpiGrid').innerHTML = cards.join('');
     }
 
-    function renderAllStudentsTable() {
+    function getFilteredActiveStudents_() {
       const dFilter = document.getElementById('allDeptFilter').value;
       const batchEl = document.getElementById('allBatchFilter');
       const bFilter = batchEl ? batchEl.value : 'ALL';
@@ -3435,10 +3688,63 @@
         if (dFilter !== 'ALL' && s.department !== dFilter) return false;
         if (bFilter !== 'ALL' && s.batch !== bFilter) return false;
         if (balFilter === 'DUE' && s.balance <= 0) return false;
+        if (balFilter === 'GT25K' && s.balance <= 25000) return false;
+        if (balFilter === 'GT50K' && s.balance <= 50000) return false;
         if (balFilter === 'PAID' && s.balance > 0) return false;
         if (q && !(s.name || '').toLowerCase().includes(q) && !(s.rollNo || '').toLowerCase().includes(q) && !(s.batch || '').toLowerCase().includes(q) && !(s.course || '').toLowerCase().includes(q)) return false;
         return true;
       });
+      if (balFilter === 'GT25K' || balFilter === 'GT50K' || balFilter === 'DUE') {
+        filtered.sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0));
+      }
+      return filtered;
+    }
+
+    function downloadStudentsCsv() {
+      const list = getFilteredActiveStudents_();
+      if (!list.length) { showToast('No students match the current filter', 'error'); return; }
+      const rows = [
+        ['#', 'Roll No', 'Student Name', 'Department', 'Batch', 'Course', 'Phone', 'Total Fee', 'Total Paid', 'Remaining Balance', 'Status']
+      ];
+      list.forEach((s, i) => {
+        rows.push([i + 1, s.rollNo || '', s.name || '', s.department || '', s.batch || '', s.course || '', s.phone || '', s.totalFee || 0, s.totalPaid || 0, s.balance || 0, s.status || '']);
+      });
+      const balFilter = document.getElementById('allBalFilter').value;
+      triggerCsvDownload_('students-' + balFilter.toLowerCase() + '-' + getIstTodayIso() + '.csv', rows);
+      showToast('Downloaded ' + list.length + ' student(s) CSV!');
+    }
+
+    function downloadStudentsPdf() {
+      const list = getFilteredActiveStudents_();
+      if (!list.length) { showToast('No students match the current filter', 'error'); return; }
+      const balLabelEl = document.getElementById('allBalFilter');
+      const balLabel = balLabelEl ? balLabelEl.options[balLabelEl.selectedIndex].text : 'Students';
+      const deptVal = document.getElementById('allDeptFilter').value;
+      const totFee = list.reduce((a, x) => a + Number(x.totalFee || 0), 0);
+      const totPaid = list.reduce((a, x) => a + Number(x.totalPaid || 0), 0);
+      const totBal = list.reduce((a, x) => a + Number(x.balance || 0), 0);
+      const rows = list.map((s, i) => [
+        i + 1, s.rollNo || '-', s.name || '', s.department || '', s.batch || '', s.course || '', s.phone || '-',
+        fmt(s.totalFee), fmt(s.totalPaid), fmt(s.balance)
+      ]);
+      const balFilter = balLabelEl ? balLabelEl.value : 'ALL';
+      exportTableReportPdf_({
+        filename: 'students-' + balFilter.toLowerCase() + '-' + getIstTodayIso() + '.pdf',
+        title: 'ACTIVE STUDENTS REPORT (' + balLabel.toUpperCase() + ')',
+        subtitle: 'Dept: ' + deptVal + ' • Students: ' + list.length + ' • Generated ' + getIstTodayIso(),
+        headers: ['#', 'Roll No', 'Student Name', 'Dept', 'Batch', 'Course', 'Phone', 'Fee', 'Paid', 'Balance'],
+        colWeights: [0.6, 1.5, 2.2, 1.1, 1.8, 2.7, 1.5, 1.2, 1.2, 1.3],
+        rightCols: [0, 7, 8, 9],
+        rows: rows,
+        footerRow: ['', '', 'TOTAL (' + list.length + ')', '', '', '', '', fmt(totFee), fmt(totPaid), fmt(totBal)]
+      });
+      showToast('Downloaded ' + list.length + ' student(s) PDF!');
+    }
+
+    function renderAllStudentsTable() {
+      const filtered = getFilteredActiveStudents_();
+      const cntEl = document.getElementById('allStuCountBadge');
+      if (cntEl) cntEl.textContent = '(' + filtered.length + ' shown • Total Bal ' + fmt(filtered.reduce((a, x) => a + Number(x.balance || 0), 0)) + ')';
 
       document.getElementById('allStudentsBody').innerHTML = filtered.map(s => `
         <tr>
