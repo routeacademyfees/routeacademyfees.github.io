@@ -744,14 +744,61 @@
         <div class="kpi"><small>Month Receipts</small><div class="val" id="kpiMonthCount">0</div></div>
       </div>
 
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <div>
+            <span>Collector-Wise Collection Statement</span>
+            <small id="collectorStatementSubtitle" style="display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:2px;">Ranked highest to lowest for selected month</small>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <select id="collectorRankPeriod" style="width:auto;padding:6px 10px;font-size:12px;" onchange="renderHistoryTable()">
+              <option value="MONTH">Selected Month</option>
+              <option value="DAY">Selected Day</option>
+              <option value="ALL">All Recent</option>
+            </select>
+            <select id="collectorSortBy" style="width:auto;padding:6px 10px;font-size:12px;" onchange="renderHistoryTable()">
+              <option value="AMOUNT_DESC">Highest Amount First</option>
+              <option value="COUNT_DESC">Most Receipts First</option>
+              <option value="AMOUNT_ASC">Lowest Amount First</option>
+              <option value="NAME_ASC">Name (A → Z)</option>
+            </select>
+            <button type="button" class="quick-btn" onclick="copyCollectorStatement()">Copy Statement</button>
+            <button type="button" class="quick-btn" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;" onclick="downloadCollectorCsv()">Download CSV</button>
+            <button type="button" class="quick-btn" onclick="printCollectorStatement()">Print Statement</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:340px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Collector</th>
+                <th>Receipts</th>
+                <th>UPI / Bank</th>
+                <th>Cash</th>
+                <th>Total Collected</th>
+                <th>Share %</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="collectorLeaderboardBody"></tbody>
+            <tfoot id="collectorLeaderboardFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-title">
           <span>Payment Receipts &amp; Daily/Monthly Log</span>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <div class="chips" style="margin-bottom:0;" id="histViewChips"></div>
+            <select id="histCollectorFilter" style="width:auto;max-width:165px;padding:6px 8px;font-size:12px;" onchange="renderHistoryTable()">
+              <option value="ALL">All Collectors</option>
+            </select>
             <input type="date" id="histFilterDate" style="width:auto;padding:6px 8px;font-size:12px;" onchange="onHistDateChanged()" />
             <input type="month" id="histFilterMonth" style="width:auto;padding:6px 8px;font-size:12px;" onchange="onHistMonthChanged()" />
             <input type="text" id="histSearch" style="width:200px;padding:7px 10px;font-size:12px;" placeholder="Name, roll, collector, GST..." oninput="renderHistoryTable()" />
+            <button type="button" class="quick-btn" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;" onclick="downloadFilteredReceiptsCsv()">Download CSV</button>
           </div>
         </div>
         <div class="table-wrap">
@@ -2805,10 +2852,175 @@
 
     // ---------- TABLES ----------
     let selectedHistView = 'ALL';
+    let lastCollectorStats = [];
+    let lastCollectorPeriodLabel = '';
 
     function setHistView(v) {
       selectedHistView = v;
       renderHistoryTable();
+    }
+
+    function filterHistoryByCollector(colKey) {
+      const cf = document.getElementById('histCollectorFilter');
+      const rp = document.getElementById('collectorRankPeriod');
+      const pMode = rp ? rp.value : 'MONTH';
+      if (pMode === 'MONTH' || pMode === 'DAY' || pMode === 'ALL') selectedHistView = pMode;
+      if (cf) cf.value = colKey;
+      renderHistoryTable();
+      const hb = document.getElementById('historyBody');
+      if (hb) hb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function copyCollectorStatement() {
+      if (!lastCollectorStats || lastCollectorStats.length === 0) {
+        showToast('No collector records for this period', 'error');
+        return;
+      }
+      const grand = lastCollectorStats.reduce((s, x) => s + x.total, 0);
+      const lines = [
+        'ROUTE UPSKILL ACADEMY - COLLECTOR COLLECTION STATEMENT',
+        'Period: ' + lastCollectorPeriodLabel,
+        '----------------------------------------',
+        ...lastCollectorStats.map((c, idx) =>
+          (idx + 1) + '. ' + c.label + ' | ' + c.count + ' rcpts | UPI: ' + fmt(c.upi) + ' | Cash: ' + fmt(c.cash) + ' | Total: ' + fmt(c.total) + ' (' + (grand > 0 ? ((c.total / grand) * 100).toFixed(1) : '0.0') + '%)'
+        ),
+        '----------------------------------------',
+        'GRAND TOTAL: ' + fmt(grand)
+      ];
+      navigator.clipboard.writeText(lines.join('\n')).then(() => showToast('Collector statement copied!'));
+    }
+
+    function csvEscape_(v) {
+      const s = String(v == null ? '' : v);
+      return /[",\n\r]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s;
+    }
+
+    function triggerCsvDownload_(filename, rows) {
+      const csv = '\uFEFF' + rows.map(r => r.map(csvEscape_).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function getCollectorPeriodRecords_(colKey) {
+      const dayEl = document.getElementById('histFilterDate');
+      const monthEl = document.getElementById('histFilterMonth');
+      const rpEl = document.getElementById('collectorRankPeriod');
+      const todayIso = getIstTodayIso();
+      const selDate = (dayEl && dayEl.value) ? dayEl.value : todayIso;
+      const selMonth = (monthEl && monthEl.value) ? monthEl.value : todayIso.slice(0, 7);
+      const mode = rpEl ? rpEl.value : 'MONTH';
+      return (appData.recentPayments || []).filter(r => {
+        if (String(r.status || 'Active').toLowerCase() === 'cancelled') return false;
+        if (mode === 'DAY' && r.paidDate !== selDate) return false;
+        if (mode === 'MONTH' && !(r.paidDate || '').startsWith(selMonth)) return false;
+        if (colKey && colKey !== 'ALL') {
+          const rKey = String(r.collectedBy || '').trim() ? String(r.collectedBy).trim().toLowerCase() : '__UNASSIGNED__';
+          if (rKey !== colKey) return false;
+        }
+        return true;
+      });
+    }
+
+    function downloadCollectorCsv(specificColKey) {
+      if (!lastCollectorStats || lastCollectorStats.length === 0) {
+        showToast('No collector records for this period', 'error');
+        return;
+      }
+      const cf = document.getElementById('histCollectorFilter');
+      const targetKey = specificColKey || (cf ? cf.value : 'ALL') || 'ALL';
+      const rows = [];
+      if (targetKey === 'ALL') {
+        const grand = lastCollectorStats.reduce((s, x) => s + x.total, 0);
+        const grandUpi = lastCollectorStats.reduce((s, x) => s + x.upi, 0);
+        const grandCash = lastCollectorStats.reduce((s, x) => s + x.cash, 0);
+        const grandCnt = lastCollectorStats.reduce((s, x) => s + x.count, 0);
+        rows.push(['Route Upskill Academy - Collector Collection Statement', lastCollectorPeriodLabel]);
+        rows.push([]);
+        rows.push(['Rank', 'Collector', 'Receipts', 'UPI / Bank', 'Cash', 'Total Collected', 'Share %']);
+        lastCollectorStats.forEach((c, idx) => {
+          const pct = grand > 0 ? ((c.total / grand) * 100).toFixed(1) + '%' : '0.0%';
+          rows.push([idx + 1, c.label, c.count, c.upi, c.cash, c.total, pct]);
+        });
+        rows.push(['', 'GRAND TOTAL', grandCnt, grandUpi, grandCash, grand, '100%']);
+        const slug = lastCollectorPeriodLabel.replace(/[^A-Za-z0-9_-]+/g, '-').toLowerCase();
+        triggerCsvDownload_('collector-statement-' + slug + '.csv', rows);
+        showToast('Collector statement CSV downloaded!');
+        return;
+      }
+      const stat = lastCollectorStats.find(c => c.key === targetKey);
+      const recs = getCollectorPeriodRecords_(targetKey);
+      const colLabel = stat ? stat.label : targetKey;
+      const totAmt = recs.reduce((s, r) => s + Number(r.amount || 0), 0);
+      const totUpi = recs.reduce((s, r) => s + Number(r.upiAmount || 0), 0);
+      const totCash = recs.reduce((s, r) => s + Number(r.cashAmount || 0), 0);
+      rows.push(['Route Upskill Academy - Collector Report', colLabel, lastCollectorPeriodLabel]);
+      rows.push(['Total Receipts', recs.length, 'Total UPI', totUpi, 'Total Cash', totCash, 'Total Collected', totAmt]);
+      rows.push([]);
+      rows.push(['Date', 'Receipt No', 'Student', 'Roll No', 'Department', 'Batch', 'Month', 'Course Excl. GST', 'GST', 'UPI', 'Cash', 'Total Collected', 'Collected By', 'Remarks']);
+      recs.forEach(r => {
+        const g = computeGstCalc(r.amount, r.gstMode || 'EXCLUDED');
+        const ex = r.feeExclGst !== undefined && r.feeExclGst !== '' ? Number(r.feeExclGst) : g.feeExclGst;
+        const gs = r.gstAmount !== undefined && r.gstAmount !== '' ? Number(r.gstAmount) : g.gstAmount;
+        rows.push([r.paidDate || '', r.receiptNo || '', r.studentName || '', r.rollNo || '', r.department || '', r.batch || '', r.month || '', ex, gs, Number(r.upiAmount || 0), Number(r.cashAmount || 0), Number(r.amount || 0), r.collectedBy || '', r.remarks || '']);
+      });
+      const slug = (colLabel + '-' + lastCollectorPeriodLabel).replace(/[^A-Za-z0-9_-]+/g, '-').toLowerCase();
+      triggerCsvDownload_('collector-' + slug + '.csv', rows);
+      showToast('Downloaded ' + colLabel + ' report (' + recs.length + ' receipts)!');
+    }
+
+    function downloadFilteredReceiptsCsv() {
+      const list = window._filteredHistoryRows || window._visibleHistory || [];
+      if (!list.length) {
+        showToast('No receipts match the current filter', 'error');
+        return;
+      }
+      const rows = [
+        ['Date', 'Receipt No', 'Student', 'Roll No', 'Department', 'Batch', 'Month', 'Course Excl. GST', 'GST', 'UPI', 'Cash', 'Total Collected', 'Collected By', 'Status', 'Remarks']
+      ];
+      list.forEach(r => {
+        const g = computeGstCalc(r.amount, r.gstMode || 'EXCLUDED');
+        const ex = r.feeExclGst !== undefined && r.feeExclGst !== '' ? Number(r.feeExclGst) : g.feeExclGst;
+        const gs = r.gstAmount !== undefined && r.gstAmount !== '' ? Number(r.gstAmount) : g.gstAmount;
+        rows.push([r.paidDate || '', r.receiptNo || '', r.studentName || '', r.rollNo || '', r.department || '', r.batch || '', r.month || '', ex, gs, Number(r.upiAmount || 0), Number(r.cashAmount || 0), Number(r.amount || 0), r.collectedBy || '', r.status || 'Active', r.remarks || '']);
+      });
+      const monthVal = (document.getElementById('histFilterMonth') || {}).value || 'log';
+      triggerCsvDownload_('fee-receipts-' + monthVal + '.csv', rows);
+      showToast('Downloaded ' + list.length + ' receipt(s) CSV!');
+    }
+
+    function printCollectorStatement() {
+      if (!lastCollectorStats || lastCollectorStats.length === 0) {
+        showToast('No collector records for this period', 'error');
+        return;
+      }
+      const grand = lastCollectorStats.reduce((s, x) => s + x.total, 0);
+      const grandUpi = lastCollectorStats.reduce((s, x) => s + x.upi, 0);
+      const grandCash = lastCollectorStats.reduce((s, x) => s + x.cash, 0);
+      const grandCnt = lastCollectorStats.reduce((s, x) => s + x.count, 0);
+      const rowsHtml = lastCollectorStats.map((c, idx) => {
+        const pct = grand > 0 ? ((c.total / grand) * 100).toFixed(1) : '0.0';
+        return '<tr><td>#' + (idx + 1) + '</td><td><b>' + escapeHtml(c.label) + '</b></td><td>' + c.count + '</td><td>' + fmt(c.upi) + '</td><td>' + fmt(c.cash) + '</td><td><b>' + fmt(c.total) + '</b></td><td>' + pct + '%</td></tr>';
+      }).join('');
+      const cf = document.getElementById('histCollectorFilter');
+      const selColKey = cf ? cf.value : 'ALL';
+      let detailHtml = '';
+      if (selColKey && selColKey !== 'ALL') {
+        const recs = getCollectorPeriodRecords_(selColKey);
+        const colStat = lastCollectorStats.find(c => c.key === selColKey);
+        const colName = colStat ? colStat.label : selColKey;
+        const dRows = recs.map(r => '<tr><td>' + escapeHtml(r.paidDate || '') + '</td><td>' + escapeHtml(r.receiptNo || '') + '</td><td><b>' + escapeHtml(r.studentName || '') + '</b></td><td>' + escapeHtml(r.rollNo || '') + '</td><td>' + fmt(r.upiAmount || 0) + '</td><td>' + fmt(r.cashAmount || 0) + '</td><td><b>' + fmt(r.amount || 0) + '</b></td></tr>').join('');
+        detailHtml = '<h3 style="margin:24px 0 8px;">Itemized Receipts — ' + escapeHtml(colName) + ' (' + recs.length + ')</h3><table><thead><tr><th>Date</th><th>Receipt No</th><th>Student</th><th>Roll No</th><th>UPI</th><th>Cash</th><th>Amount</th></tr></thead><tbody>' + dRows + '</tbody></table>';
+      }
+      const w = window.open('', '_blank');
+      w.document.write('<html><head><title>Collector Statement - ' + escapeHtml(lastCollectorPeriodLabel) + '</title><style>body{font-family:Arial,sans-serif;padding:28px;color:#0f172a}h2{margin:0 0 4px}p{margin:0 0 16px;color:#475569;font-size:13px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:9px 10px;border:1px solid #cbd5e1;text-align:left}th{background:#f1f5f9;font-size:11px;text-transform:uppercase}tfoot td{background:#0f172a;color:#fff;font-weight:bold}</style></head><body><h2>Route Upskill Academy — Collector Statement</h2><p>Period: ' + escapeHtml(lastCollectorPeriodLabel) + '</p><table><thead><tr><th>Rank</th><th>Collector</th><th>Receipts</th><th>UPI / Bank</th><th>Cash</th><th>Total Collected</th><th>Share</th></tr></thead><tbody>' + rowsHtml + '</tbody><tfoot><tr><td colspan="2">Total</td><td>' + grandCnt + '</td><td>' + fmt(grandUpi) + '</td><td>' + fmt(grandCash) + '</td><td>' + fmt(grand) + '</td><td>100%</td></tr></tfoot></table>' + detailHtml + '<script>window.onload=function(){window.print();}<\/script></body></html>');
+      w.document.close();
     }
 
     function onHistDateChanged() {
@@ -2899,12 +3111,121 @@
         ].map(x => `<button class="chip ${selectedHistView === x.k ? 'active' : ''}" onclick="setHistView('${x.k}')">${x.lbl}</button>`).join('');
       }
 
+      const rpEl = document.getElementById('collectorRankPeriod');
+      const sbEl = document.getElementById('collectorSortBy');
+      const cfEl = document.getElementById('histCollectorFilter');
+      const periodMode = rpEl ? rpEl.value : 'MONTH';
+      const sortMode = sbEl ? sbEl.value : 'AMOUNT_DESC';
+      const sourceForRank = periodMode === 'DAY' ? dayList : (periodMode === 'MONTH' ? monthList : activePays);
+      lastCollectorPeriodLabel = periodMode === 'DAY' ? (selDate === todayIso ? 'Today (' + selDate + ')' : fmtShortDate(selDate)) : (periodMode === 'MONTH' ? ('Month ' + selMonth) : 'All Recent (' + activePays.length + ' receipts)');
+
+      const colMap = {};
+      sourceForRank.forEach(r => {
+        const raw = String(r.collectedBy || '').trim();
+        const key = raw ? raw.toLowerCase() : '__UNASSIGNED__';
+        if (!colMap[key]) {
+          colMap[key] = { key: key, label: raw || 'Unassigned / Not Recorded', count: 0, upi: 0, cash: 0, total: 0 };
+        }
+        colMap[key].count += 1;
+        colMap[key].upi += Number(r.upiAmount || 0);
+        colMap[key].cash += Number(r.cashAmount || 0);
+        colMap[key].total += Number(r.amount || 0);
+      });
+      const colStats = Object.values(colMap);
+      colStats.sort((a, b) => {
+        if (sortMode === 'COUNT_DESC') return (b.count - a.count) || (b.total - a.total);
+        if (sortMode === 'AMOUNT_ASC') return (a.total - b.total) || a.label.localeCompare(b.label);
+        if (sortMode === 'NAME_ASC') return a.label.localeCompare(b.label);
+        return (b.total - a.total) || (b.count - a.count);
+      });
+      lastCollectorStats = colStats;
+
+      const maxAmt = Math.max(1, ...colStats.map(c => c.total));
+      const grandTotal = colStats.reduce((s, c) => s + c.total, 0);
+      const grandUpi = colStats.reduce((s, c) => s + c.upi, 0);
+      const grandCash = colStats.reduce((s, c) => s + c.cash, 0);
+      const grandCnt = colStats.reduce((s, c) => s + c.count, 0);
+
+      const subEl = document.getElementById('collectorStatementSubtitle');
+      if (subEl) {
+        const topCol = colStats.length > 0 ? colStats.reduce((best, cur) => (cur.total > best.total ? cur : best), colStats[0]) : null;
+        subEl.textContent = colStats.length > 0
+          ? (lastCollectorPeriodLabel + ' • ' + colStats.length + ' collector(s) • Highest: ' + topCol.label + ' (' + fmt(topCol.total) + ')')
+          : (lastCollectorPeriodLabel + ' • No active collections found');
+      }
+
+      if (cfEl) {
+        const prevCol = cfEl.value || 'ALL';
+        const allNamesMap = {};
+        allPays.forEach(r => {
+          const raw = String(r.collectedBy || '').trim();
+          const key = raw ? raw.toLowerCase() : '__UNASSIGNED__';
+          if (!allNamesMap[key]) allNamesMap[key] = raw || 'Unassigned / Not Recorded';
+        });
+        const sortedOpts = Object.entries(allNamesMap).sort((a, b) => a[1].localeCompare(b[1]));
+        cfEl.innerHTML = '<option value="ALL">All Collectors</option>' +
+          sortedOpts.map(([k, lbl]) => `<option value="${escapeHtml(k)}">${escapeHtml(lbl)}</option>`).join('');
+        cfEl.value = (prevCol === 'ALL' || allNamesMap[prevCol]) ? prevCol : 'ALL';
+      }
+      const selCollectorKey = cfEl ? cfEl.value : 'ALL';
+
+      const lbBody = document.getElementById('collectorLeaderboardBody');
+      const lbFoot = document.getElementById('collectorLeaderboardFoot');
+      if (lbBody) {
+        lbBody.innerHTML = colStats.map((c, idx) => {
+          const pct = grandTotal > 0 ? ((c.total / grandTotal) * 100).toFixed(1) : '0.0';
+          const barW = Math.max(4, Math.round((c.total / maxAmt) * 100));
+          const isTop = sortMode === 'AMOUNT_DESC' && idx === 0 && c.total > 0;
+          const rankBadge = isTop
+            ? '<span class="badge" style="background:#fef3c7;color:#b45309;">#1 Top</span>'
+            : ('<span style="font-weight:700;color:var(--muted);">#' + (idx + 1) + '</span>');
+          const isSelected = selCollectorKey === c.key;
+          return `
+            <tr style="${isSelected ? 'background:#eff6ff;' : ''}">
+              <td>${rankBadge}</td>
+              <td>
+                <strong style="color:var(--text);">${escapeHtml(c.label)}</strong>
+                <div style="margin-top:4px;height:5px;width:140px;max-width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+                  <div style="height:100%;width:${barW}%;background:${isTop ? '#d97706' : 'var(--primary)'};border-radius:999px;"></div>
+                </div>
+              </td>
+              <td><strong>${c.count}</strong></td>
+              <td>${fmt(c.upi)}</td>
+              <td>${fmt(c.cash)}</td>
+              <td><strong style="color:${isTop ? '#b45309' : 'var(--green)'};font-size:14px;">${fmt(c.total)}</strong></td>
+              <td><span class="badge badge-course" style="background:#f1f5f9;color:var(--text-2);">${pct}%</span></td>
+              <td style="white-space:nowrap;">
+                <button type="button" class="quick-btn" onclick="filterHistoryByCollector('${isSelected ? 'ALL' : escapeHtml(c.key)}')">${isSelected ? 'Show All' : 'View Receipts'}</button>
+                <button type="button" class="quick-btn" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;" onclick="downloadCollectorCsv('${escapeHtml(c.key)}')">CSV</button>
+              </td>
+            </tr>
+          `;
+        }).join('') || '<tr><td colspan="8" class="empty-state">No active collections for this period.</td></tr>';
+      }
+      if (lbFoot) {
+        lbFoot.innerHTML = colStats.length > 0
+          ? `<tr style="background:#f8fafc;font-weight:800;border-top:2px solid var(--border-strong);">
+              <td colspan="2">Total (${colStats.length} Collectors)</td>
+              <td>${grandCnt}</td>
+              <td>${fmt(grandUpi)}</td>
+              <td>${fmt(grandCash)}</td>
+              <td style="color:var(--primary);">${fmt(grandTotal)}</td>
+              <td>100%</td>
+              <td>${selCollectorKey !== 'ALL' ? '<button type="button" class="quick-btn" onclick="filterHistoryByCollector(\'ALL\')">Reset Filter</button>' : ''}</td>
+            </tr>`
+          : '';
+      }
+
       const q = document.getElementById('histSearch').value.trim().toLowerCase();
       const rows = allPays.filter(r => {
         const isCan = String(r.status || '').toLowerCase() === 'cancelled';
         if (selectedHistView === 'DAY' && r.paidDate !== selDate) return false;
         if (selectedHistView === 'MONTH' && !(r.paidDate || '').startsWith(selMonth)) return false;
         if (selectedHistView === 'CANCELLED' && !isCan) return false;
+        if (selCollectorKey !== 'ALL') {
+          const rKey = String(r.collectedBy || '').trim() ? String(r.collectedBy).trim().toLowerCase() : '__UNASSIGNED__';
+          if (rKey !== selCollectorKey) return false;
+        }
         if (!q) return true;
         return (r.studentName || '').toLowerCase().includes(q) ||
           (r.rollNo || '').toLowerCase().includes(q) ||
@@ -2915,6 +3236,7 @@
           (r.status || '').toLowerCase().includes(q) ||
           (r.paidDate || '').includes(q);
       });
+      window._filteredHistoryRows = rows;
       window._visibleHistory = rows.slice(0, 200);
       document.getElementById('historyBody').innerHTML = window._visibleHistory.map((r, idx) => {
         const isCan = String(r.status || '').toLowerCase() === 'cancelled';
